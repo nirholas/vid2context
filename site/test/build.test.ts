@@ -188,6 +188,19 @@ describe('SEO', () => {
     expect(robots).toContain(`Sitemap: ${ORIGIN}/sitemap.xml`);
   });
 
+  it('/.well-known/security.txt follows RFC 9116 and points at the private advisory form', () => {
+    const file = join(DIST, '.well-known', 'security.txt');
+    expect(existsSync(file)).toBe(true);
+    const txt = read(file);
+    expect(txt).toContain('Contact: https://github.com/nirholas/vid2context/security/advisories/new\n');
+    expect(txt).toContain(`Canonical: ${ORIGIN}/.well-known/security.txt\n`);
+    expect(txt).toContain('Policy: https://github.com/nirholas/vid2context/blob/main/SECURITY.md\n');
+    // Expires is required, and RFC 9116 recommends less than a year ahead.
+    const expires = Date.parse(txt.match(/^Expires: (\S+)$/m)?.[1] ?? '');
+    expect(expires).toBeGreaterThan(Date.now());
+    expect(expires - Date.now()).toBeLessThanOrEqual(366 * 24 * 3600 * 1000);
+  });
+
   it('the sitemap lists every page once, on the apex host, with a date', () => {
     const xml = read(join(DIST, 'sitemap.xml'));
     const locs = [...xml.matchAll(/<loc>([^<]+)<\/loc>\s*<lastmod>(\d{4}-\d{2}-\d{2})<\/lastmod>/g)].map((m) => m[1] ?? '');

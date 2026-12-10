@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- Site: `/.well-known/security.txt` (RFC 9116) pointing at the private advisory form and SECURITY.md. Its `Expires` is set 180 days ahead at build time, so every deploy renews it.
+
 ### Changed
 
 - Webhooks: new signing secrets are `whsec_` plus 32 random bytes (256 bits) instead of 24. Secrets created earlier keep verifying.
