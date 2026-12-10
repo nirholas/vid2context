@@ -39,9 +39,9 @@ function randomToken(bytes: number): string {
     .replace(/=+$/, '');
 }
 
-/** A new signing secret: `whsec_` plus 24 random bytes in base64. Show it to the user once. */
+/** A new signing secret: `whsec_` plus 32 random bytes (256 bits) in base64. Show it to the user once. */
 export function generateSecret(): string {
-  return SECRET_PREFIX + toBase64(crypto.getRandomValues(new Uint8Array(24)));
+  return SECRET_PREFIX + toBase64(crypto.getRandomValues(new Uint8Array(32)));
 }
 
 /** A message id for the `webhook-id` header. URL-safe base64, so it never contains a `.`. */

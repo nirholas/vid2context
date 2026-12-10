@@ -129,11 +129,11 @@ describe('interop with the official standardwebhooks library', () => {
 });
 
 describe('secrets and ids', () => {
-  it('generates whsec_ secrets of 24 random bytes and message ids without dots', () => {
+  it('generates whsec_ secrets of 32 random bytes (256 bits) and message ids without dots', () => {
     const a = generateSecret();
     const b = generateSecret();
-    expect(a).toMatch(/^whsec_[A-Za-z0-9+/]{32}$/);
-    expect(fromBase64(a.slice(6))).toHaveLength(24);
+    expect(a).toMatch(/^whsec_[A-Za-z0-9+/]{43}=$/);
+    expect(fromBase64(a.slice(6))).toHaveLength(32);
     expect(a).not.toBe(b);
     const id = generateMessageId();
     expect(id).toMatch(/^msg_[A-Za-z0-9_-]+$/);

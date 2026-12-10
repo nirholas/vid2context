@@ -72,7 +72,7 @@ Each attempt carries three headers:
 | `webhook-timestamp` | Unix seconds of this attempt |
 | `webhook-signature` | `v1,<base64 HMAC-SHA256>` of `${webhook-id}.${webhook-timestamp}.${raw body}` |
 
-The key is the base64 part of the secret (`whsec_` plus 24 random bytes). Signing uses WebCrypto, so it runs on Node, Workers and in the browser. Tests check it against the Standard Webhooks published vectors and against the official `standardwebhooks` library in both directions.
+The key is the base64 part of the secret (`whsec_` plus 32 random bytes; secrets created before 2026-12-10 carry 24 and keep working). Signing uses WebCrypto, so it runs on Node, Workers and in the browser. Tests check it against the Standard Webhooks published vectors and against the official `standardwebhooks` library in both directions.
 
 ## Receiving
 
