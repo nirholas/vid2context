@@ -29,7 +29,7 @@
     "@vid2context/skips": "*",
     "@vid2context/translate": "*",
     "@vid2context/webhooks": "*",
-    "hono": "^4.13.18"
+    "hono": "^5.0.0"
   },
   "devDependencies": {
     "@vid2context/provider-llm-openai-compatible": "*",
