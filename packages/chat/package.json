@@ -19,7 +19,7 @@
   },
   "dependencies": {
     "@fontsource/inter": "^5.3.0",
-    "@fontsource/jetbrains-mono": "^5.3.0",
+    "@fontsource/jetbrains-mono": "^5.3.1",
     "@vid2context/core": "*",
     "@vid2context/registry": "*",
     "lucide-react": "^1.79.0",
