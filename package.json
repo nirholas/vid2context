@@ -48,12 +48,12 @@
     "deploy:pages": "npm run gen && npm run build:site && node deploy/serverless/github-pages/publish.mjs"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.9",
+    "@biomejs/biome": "^2.6.10",
     "@types/node": "^22.20.7",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2",
-    "wrangler": "^4.170.0"
+    "wrangler": "^4.172.1"
   },
   "allowScripts": {
     "esbuild": true

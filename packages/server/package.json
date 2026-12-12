@@ -36,6 +36,6 @@
     "@vid2context/provider-storage-cloudflare": "*",
     "@vid2context/provider-stt-openai-compatible": "*",
     "@vid2context/provider-youtube": "*",
-    "miniflare": "^5.20261023.3-beta"
+    "miniflare": "^5.20261207.1"
   }
 }
