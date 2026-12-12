@@ -16,6 +16,6 @@
     "@vid2context/core": "*"
   },
   "devDependencies": {
-    "miniflare": "^5.20261023.3-beta"
+    "miniflare": "^5.20261207.1"
   }
 }
