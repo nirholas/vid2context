@@ -11,6 +11,6 @@
   "dependencies": {
     "@vid2context/core": "*",
     "@vid2context/provider-youtube": "*",
-    "hono": "^4.13.18"
+    "hono": "^5.0.0"
   }
 }

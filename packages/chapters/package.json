@@ -10,7 +10,7 @@
   },
   "dependencies": {
     "@vid2context/core": "*",
-    "hono": "^4.13.18"
+    "hono": "^5.0.0"
   },
   "devDependencies": {
     "@vid2context/provider-llm-openai-compatible": "*",

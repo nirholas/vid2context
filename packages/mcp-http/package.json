@@ -18,6 +18,6 @@
     "@vid2context/live": "*",
     "@vid2context/mcp": "*",
     "@vid2context/registry": "*",
-    "hono": "^4.13.18"
+    "hono": "^5.0.0"
   }
 }
