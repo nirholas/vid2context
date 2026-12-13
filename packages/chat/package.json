@@ -18,7 +18,7 @@
     "record": "tsx scripts/record-fixtures.ts"
   },
   "dependencies": {
-    "@fontsource/inter": "^5.3.0",
+    "@fontsource/inter": "^5.3.1",
     "@fontsource/jetbrains-mono": "^5.3.0",
     "@vid2context/core": "*",
     "@vid2context/registry": "*",
