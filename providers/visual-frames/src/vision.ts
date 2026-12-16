@@ -4,11 +4,13 @@
  *
  *   local    Ollama (OLLAMA_VISION_MODEL, e.g. qwen2.5vl or llava)
  *   free     Gemini AI Studio (GEMINI_API_KEY, GEMINI_VISION_MODEL), one rung per pooled key
+ *   free     OpenRouter (OPENROUTER_API_KEY + OPENROUTER_VISION_MODEL)
+ *   paid     OpenAI (OPENAI_API_KEY), Claude (ANTHROPIC_API_KEY), Grok (XAI_API_KEY)
  *   keyless  OVH AI Endpoints Qwen2.5-VL-72B-Instruct (OVH_VISION_MODEL), no account
  *
  * Every rung asks for one JSON object: a `kind` and the on-screen `text`
- * copied exactly (code verbatim, tables as Markdown), or a one-line
- * `description` when the frame has no text.
+ * copied exactly (code verbatim, tables as Markdown), and a one-line
+ * `description` of what the picture shows.
  */
 import {
   type Ctx,
@@ -36,7 +38,7 @@ export const VISION_PROMPT = `You read one frame of a video and copy the text sh
 Reply with a single JSON object with exactly these keys:
 "kind": one of "slide", "code", "chart", "ocr", "description".
 "text": every readable piece of on-screen text, copied exactly as shown and in its original language. Keep line breaks. Copy code, terminal output and markup verbatim with indentation. Write tables as Markdown tables. For a chart, copy its title, axis labels, tick values and legend.
-"description": one short line describing the picture, only when "text" is empty; otherwise "".
+"description": one short line on what the picture shows besides text: the place, the people and what they do or seem to feel, the objects. "" when the frame is only text.
 Kinds: "slide" is a presentation slide or title card; "code" is source code, a terminal or markup; "chart" is a chart, graph or diagram; "ocr" is any other readable text (web pages, documents, interfaces, signs); "description" means there is no readable text.
 Ignore subtitles burned into the bottom of the picture (they repeat the spoken audio) and small logos or watermarks. Never translate, summarize or add text that is not visible.`;
 
@@ -60,6 +62,13 @@ export function dataUrl(frame: Pick<Frame, 'data' | 'mimeType'>): string {
   return `data:${frame.mimeType};base64,${toBase64(frame.data)}`;
 }
 
+/**
+ * Request dialect. 'openai': the current OpenAI API, whose models refuse
+ * max_tokens and temperature. 'anthropic': the Messages API. Default: the
+ * older OpenAI shape every compatible server takes.
+ */
+type Wire = 'openai' | 'anthropic';
+
 export interface VisionEndpoint {
   url: string;
   model: string;
@@ -67,12 +76,31 @@ export interface VisionEndpoint {
   label: string;
   /** Send response_format json_object. */
   jsonMode: boolean;
+  wire?: Wire;
   timeoutMs: number;
   /** Minimum spacing between requests from this rung, in ms (0 = none). */
   intervalMs: number;
 }
 
-export function buildVisionBody(ep: Pick<VisionEndpoint, 'model' | 'jsonMode'>, frame: Frame): Record<string, unknown> {
+export function buildVisionBody(ep: Pick<VisionEndpoint, 'model' | 'jsonMode' | 'wire'>, frame: Frame): Record<string, unknown> {
+  const ask = `Frame at ${clock(frame.atSec)}. Reply with the JSON object.`;
+  if (ep.wire === 'anthropic') {
+    const source = { type: 'base64', media_type: frame.mimeType, data: toBase64(frame.data) };
+    return {
+      model: ep.model,
+      max_tokens: 4000,
+      system: VISION_PROMPT,
+      messages: [
+        {
+          role: 'user',
+          content: [
+            { type: 'image', source },
+            { type: 'text', text: ask },
+          ],
+        },
+      ],
+    };
+  }
   return {
     model: ep.model,
     messages: [
@@ -80,25 +108,26 @@ export function buildVisionBody(ep: Pick<VisionEndpoint, 'model' | 'jsonMode'>, 
       {
         role: 'user',
         content: [
-          { type: 'text', text: `Frame at ${clock(frame.atSec)}. Reply with the JSON object.` },
+          { type: 'text', text: ask },
           { type: 'image_url', image_url: { url: dataUrl(frame) } },
         ],
       },
     ],
-    max_tokens: 2000,
-    temperature: 0,
+    ...(ep.wire === 'openai' ? { max_completion_tokens: 4000 } : { max_tokens: 2000, temperature: 0 }),
     ...(ep.jsonMode ? { response_format: { type: 'json_object' } } : {}),
   };
 }
 
 interface CompletionResponse {
   model?: string;
+  /** The Messages API's shape. */
+  content?: { type?: string; text?: string }[];
   choices?: { message?: { content?: string | { type?: string; text?: string }[] | null }; finish_reason?: string }[];
 }
 
 /** The answer text: content parts joined, inline <think> blocks removed. */
 export function answerText(res: CompletionResponse): string {
-  const content = res.choices?.[0]?.message?.content;
+  const content = res.choices?.[0]?.message?.content ?? res.content?.filter((p) => p.type === 'text');
   const text = typeof content === 'string' ? content : Array.isArray(content) ? content.map((p) => p.text ?? '').join('') : '';
   return text.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
 }
@@ -158,13 +187,21 @@ function str(v: unknown): string {
   return typeof v === 'string' ? v.trim() : '';
 }
 
-/** Turn a parsed reply into notes: one for the text, or one description when there is no text. */
+/** Turn a parsed reply into notes: one for the text and one for what the picture shows, when each is there. */
 export function notesFromReply(obj: Record<string, unknown>, atSec: number, producer: string): VisualNote[] {
   const text = str(obj.text);
-  if (text) return [{ atSec, kind: mapKind(obj.kind, true), text, producer }];
   const description = str(obj.description);
-  if (description) return [{ atSec, kind: 'description', text: description, producer }];
-  return [];
+  return [
+    ...(text ? [{ atSec, kind: mapKind(obj.kind, true), text, producer }] : []),
+    ...(description ? [{ atSec, kind: 'description' as const, text: description, producer }] : []),
+  ];
+}
+
+function authHeaders(ep: VisionEndpoint): Record<string, string> {
+  if (!ep.key) return {};
+  // The same version header as providers/llm-native.
+  if (ep.wire === 'anthropic') return { 'x-api-key': ep.key, 'anthropic-version': '2026-10-21' };
+  return { authorization: `Bearer ${ep.key}` };
 }
 
 export async function readWithVision(ep: VisionEndpoint, rungId: string, frame: Frame, ctx: Ctx): Promise<VisualNote[]> {
@@ -174,7 +211,7 @@ export async function readWithVision(ep: VisionEndpoint, rungId: string, frame: 
     ep.url,
     {
       method: 'POST',
-      headers: { 'content-type': 'application/json', ...(ep.key ? { authorization: `Bearer ${ep.key}` } : {}) },
+      headers: { 'content-type': 'application/json', ...authHeaders(ep) },
       body: JSON.stringify(buildVisionBody(ep, frame)),
     },
     ep.timeoutMs,
@@ -214,6 +251,7 @@ interface Lane {
   intervalVar?: string;
   defaultIntervalSec: number;
   jsonMode: boolean;
+  wire?: Wire;
   timeoutMs: number;
 }
 
@@ -247,6 +285,62 @@ export const LANES: Lane[] = [
     keyVar: 'GEMINI_API_KEY',
     intervalVar: 'GEMINI_VISION_INTERVAL_SEC',
     defaultIntervalSec: 4,
+    jsonMode: true,
+    timeoutMs: 120_000,
+  },
+  {
+    service: 'openrouter',
+    tier: 'free',
+    priority: 20,
+    quality: 4,
+    url: (env) => `${(env.OPENROUTER_BASE_URL || 'https://openrouter.ai/api/v1').replace(/\/+$/, '')}/chat/completions`,
+    modelVar: 'OPENROUTER_VISION_MODEL',
+    // No default: free ids are retired without notice (docs/contracts/providers.md).
+    defaultModels: [],
+    optInModel: 'your-model',
+    keyVar: 'OPENROUTER_API_KEY',
+    defaultIntervalSec: 3,
+    jsonMode: false,
+    timeoutMs: 120_000,
+  },
+  {
+    service: 'openai',
+    tier: 'paid',
+    priority: 10,
+    quality: 4,
+    url: () => 'https://api.openai.com/v1/chat/completions',
+    modelVar: 'OPENAI_VISION_MODEL',
+    defaultModels: ['gpt-6-luna'],
+    keyVar: 'OPENAI_API_KEY',
+    defaultIntervalSec: 0,
+    jsonMode: true,
+    wire: 'openai',
+    timeoutMs: 120_000,
+  },
+  {
+    service: 'anthropic',
+    tier: 'paid',
+    priority: 20,
+    quality: 4,
+    url: (env) => `${(env.ANTHROPIC_BASE_URL || 'https://api.anthropic.com').replace(/\/+$/, '')}/v1/messages`,
+    modelVar: 'ANTHROPIC_VISION_MODEL',
+    defaultModels: ['claude-haiku-5-5'],
+    keyVar: 'ANTHROPIC_API_KEY',
+    defaultIntervalSec: 0,
+    jsonMode: false,
+    wire: 'anthropic',
+    timeoutMs: 120_000,
+  },
+  {
+    service: 'xai',
+    tier: 'paid',
+    priority: 30,
+    quality: 4,
+    url: () => 'https://api.x.ai/v1/chat/completions',
+    modelVar: 'XAI_VISION_MODEL',
+    defaultModels: ['grok-4.7'],
+    keyVar: 'XAI_API_KEY',
+    defaultIntervalSec: 0,
     jsonMode: true,
     timeoutMs: 120_000,
   },
@@ -299,6 +393,7 @@ export function visionRungs(env: Env): VisualRung[] {
           key: k?.key,
           label: service,
           jsonMode: lane.jsonMode,
+          wire: lane.wire,
           timeoutMs: lane.timeoutMs,
           intervalMs: intervalMs(lane, env),
         };

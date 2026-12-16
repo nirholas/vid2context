@@ -2,6 +2,7 @@
  * The fixed text files of a bundle that no formatter produces: chapters,
  * comments, visual notes, the multi-video index, llms.txt and README.md.
  */
+import { visualHeading } from '../format/paragraphs.ts';
 import { formatTimestamp, timestampUrl } from '../segments.ts';
 import type { Comment, VideoContext } from '../types.ts';
 
@@ -66,9 +67,9 @@ export function commentsMd(c: VideoContext): string {
 export function visualMd(c: VideoContext): string {
   const notes = [...(c.visual ?? [])].sort((a, b) => a.atSec - b.atSec);
   return [
-    `# On screen: ${mdText(c.metadata.title)}`,
+    `# ${visualHeading(c)}: ${mdText(c.metadata.title)}`,
     '',
-    'What was visible in the video at each moment (slide text, code, charts, descriptions).',
+    'What a viewer sees and hears at each moment beyond the spoken words: on-screen text, code, charts, descriptions, and actions, sounds and mood when the model could tell.',
     '',
     ...notes.map((n) => `- ${stampLink(c, n.atSec)} (${n.kind}) ${mdText(n.text)}`),
     '',

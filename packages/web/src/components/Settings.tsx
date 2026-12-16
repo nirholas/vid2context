@@ -15,15 +15,15 @@ import { ErrorPanel } from './ErrorPanel.tsx';
 import { Button, Card, Spinner } from './ui.tsx';
 
 /**
- * Env names the browser's speech-to-text rungs read, from the browser
+ * Env names the speech-to-text rungs and the models that watch video read, from the browser
  * registry itself, so the suggestions match what the code actually uses.
  * Any env-style name can still be saved.
  */
-export async function sttKeyNames(): Promise<string[]> {
+export async function suggestedKeyNames(): Promise<string[]> {
   const { createRegistry } = await import('@vid2context/registry/browser');
   const names = new Set<string>();
   for (const p of createRegistry().health({})) {
-    if (p.kind !== 'stt') continue;
+    if (p.kind !== 'stt' && p.kind !== 'video') continue;
     for (const r of p.rungs ?? []) for (const n of r.requires) names.add(n);
   }
   names.add('TRANSFORMERS_DEVICE');
@@ -221,7 +221,7 @@ function KeysSection() {
   const listId = useId();
 
   useEffect(() => {
-    sttKeyNames().then(setSuggestions, (err) => console.error('[vid2context] could not list provider key names', err));
+    suggestedKeyNames().then(setSuggestions, (err) => console.error('[vid2context] could not list provider key names', err));
   }, []);
 
   useEffect(() => {

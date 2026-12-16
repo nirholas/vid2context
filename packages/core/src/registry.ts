@@ -14,6 +14,7 @@ import type {
   VisualRung,
 } from './provider.ts';
 import type { Ctx, Env, Runtime, VideoRef } from './types.ts';
+import type { VideoOpener } from './watch.ts';
 
 export interface ProviderHealth {
   id: string;
@@ -34,8 +35,12 @@ export class Registry {
    */
   readonly splitters: AudioSplitter[];
 
-  constructor(providers: Provider[], runtime: Runtime, opts: { splitters?: AudioSplitter[] } = {}) {
+  /** Opens a video on this machine for models and the frame reader (the Node registry sets it). */
+  readonly openVideo?: VideoOpener;
+
+  constructor(providers: Provider[], runtime: Runtime, opts: { splitters?: AudioSplitter[]; openVideo?: VideoOpener } = {}) {
     this.splitters = opts.splitters ?? [];
+    this.openVideo = opts.openVideo;
     const seen = new Set<string>();
     this.providers = providers.filter((p) => {
       if (!p.runtimes.includes(runtime)) return false;

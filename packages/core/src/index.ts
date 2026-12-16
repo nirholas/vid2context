@@ -21,3 +21,4 @@ export * from './storage-ext.ts';
 export * from './telemetry/index.ts';
 export * from './tokens.ts';
 export * from './types.ts';
+export * from './watch.ts';

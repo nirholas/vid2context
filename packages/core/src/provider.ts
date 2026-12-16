@@ -31,6 +31,7 @@ import type {
   VideoRef,
   VisualNote,
 } from './types.ts';
+import type { VideoFile } from './watch.ts';
 
 export type ProviderKind = 'source' | 'captions' | 'stt' | 'llm' | 'embed' | 'video' | 'visual' | 'storage';
 
@@ -187,13 +188,27 @@ export interface EmbedRung extends Rung {
 
 export interface VideoUnderstandingResult {
   transcript?: Transcript;
+  /** Never empty: a rung that got nothing out of the video throws instead. */
   visual: VisualNote[];
   model: string;
+  /** Parts of the video the result does not cover, in plain words. Shown in `attempts`. */
+  warnings?: string[];
+}
+
+export interface UnderstandOptions {
+  language?: string;
+  focus?: string;
+  /** Also return a transcript. Off when captions exist: they are more exact and cost nothing. */
+  transcript?: boolean;
+  durationSec?: number;
+  /** Open the video on this machine. Absent where there is no ffmpeg (Workers, the browser). The caller closes it. */
+  openMedia?: () => Promise<VideoFile>;
 }
 
 export interface VideoRung extends Rung {
-  supports(ref: VideoRef): boolean;
-  understand(ref: VideoRef, opts: { language?: string; focus?: string }, ctx: Ctx): Promise<VideoUnderstandingResult>;
+  /** `media` is true when `openMedia` will be available, so a rung that needs bytes can say no up front. */
+  supports(ref: VideoRef, env?: { media?: boolean }): boolean;
+  understand(ref: VideoRef, opts: UnderstandOptions, ctx: Ctx): Promise<VideoUnderstandingResult>;
 }
 
 export interface VisualRung extends Rung {

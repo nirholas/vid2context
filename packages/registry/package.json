@@ -12,6 +12,7 @@
   "dependencies": {
     "@vid2context/core": "*",
     "@vid2context/ffmpeg": "*",
+    "@vid2context/provider-visual-frames": "*",
     "undici": "^8.14.1"
   }
 }

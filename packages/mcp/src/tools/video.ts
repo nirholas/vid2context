@@ -53,7 +53,7 @@ export const videoInput = {
     .enum(MODES)
     .optional()
     .describe(
-      'Transcript strategy: auto (captions, then speech-to-text), captions only, stt (always transcribe), video (multimodal model). Default: auto',
+      'Transcript strategy: auto (captions, then speech-to-text), captions only, stt (always transcribe), video (also watch the video: on-screen text, what happens, sounds and mood; slower). Default: auto',
     ),
   language: z.string().optional().describe('Preferred transcript language (BCP-47, e.g. en, de). Default: the spoken language'),
 };
@@ -92,7 +92,15 @@ function parseCursor(cursor: string | undefined, total: number): number {
 }
 
 function withSegments(context: VideoContext, start: number, end: number): VideoContext {
-  return { ...context, transcript: { ...context.transcript, segments: context.transcript.segments.slice(start, end) } };
+  const all = context.transcript.segments;
+  // Each note goes with the page its moment is on, so pages do not repeat them.
+  const from = start === 0 ? 0 : (all[start]?.startSec ?? 0);
+  const to = all[end]?.startSec ?? Number.POSITIVE_INFINITY;
+  return {
+    ...context,
+    transcript: { ...context.transcript, segments: all.slice(start, end) },
+    ...(context.visual ? { visual: context.visual.filter((v) => v.atSec >= from && v.atSec < to) } : {}),
+  };
 }
 
 /**

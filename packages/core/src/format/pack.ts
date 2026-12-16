@@ -28,6 +28,7 @@ import {
   quote,
   stamp,
   usesHours,
+  visualHeading,
   visualLines,
 } from './paragraphs.ts';
 
@@ -113,8 +114,8 @@ function renderVideo(v: Video, plan: Plan, index: number, opts: FormatOptions): 
   if (context.visual?.length && opts.includeVisual !== false) {
     out.push(
       plan.visual
-        ? `### On screen\n\n${visualLines(context, link).join('\n')}`
-        : `### On screen\n\n_${context.visual.length} on-screen notes omitted for length. They are in the json format._`,
+        ? `### ${visualHeading(context)}\n\n${visualLines(context, link).join('\n')}`
+        : `### ${visualHeading(context)}\n\n_${context.visual.length} notes omitted for length. They are in the json format._`,
     );
   }
   if (context.comments?.length && opts.includeComments !== false) {

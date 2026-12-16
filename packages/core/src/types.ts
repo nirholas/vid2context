@@ -96,10 +96,19 @@ export interface Transcript {
   createdAt: string;
 }
 
-/** Something seen on screen at a moment in the video (slide text, code, a chart, a caption burned into the frame). */
+/**
+ * What a note is about.
+ * Read off the picture: slide, code, chart, ocr (any other text).
+ * Seen: description (what the picture shows), action (what happens, who does what).
+ * Heard: sound (music, effects, applause, silence).
+ * Felt: mood (tone of voice, emotion, energy, tension).
+ */
+export const NOTE_KINDS = ['ocr', 'description', 'slide', 'code', 'chart', 'action', 'sound', 'mood'] as const;
+
+/** Something a viewer notices at a moment in the video that the words alone do not say. */
 export interface VisualNote {
   atSec: number;
-  kind: 'ocr' | 'description' | 'slide' | 'code' | 'chart';
+  kind: (typeof NOTE_KINDS)[number];
   text: string;
   producer: string;
 }

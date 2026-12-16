@@ -28,6 +28,7 @@ import { OPENROUTER_BASE, pickFreeModels } from './models.ts';
 export {
   clearFreeModelCache,
   type FreeModel,
+  OPENROUTER_BASE,
   type OpenRouterModel,
   PREFERRED_FAMILIES,
   pickFreeModels,

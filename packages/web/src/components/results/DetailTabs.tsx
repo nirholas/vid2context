@@ -203,10 +203,10 @@ export function VisualTab({ context, params }: { context: VideoContext; params?:
   if (!notes.length) {
     return (
       <Empty>
-        No on-screen notes. A multimodal model writes them when the video is read with the Video model mode.{' '}
+        This video has not been watched, only transcribed. Watch it mode notes what is on screen, what happens and how it feels.{' '}
         {params?.mode !== 'video' && (
           <RerunLink params={params} change={{ mode: 'video' }}>
-            Run again with Video model
+            Watch this video
           </RerunLink>
         )}
       </Empty>
