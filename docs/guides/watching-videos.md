@@ -32,6 +32,10 @@ ChatGPT, Claude and Grok take pictures, not video. With `OPENAI_API_KEY`, `ANTHR
 
 Everything except Gemini with a YouTube link needs the Node version (CLI, MCP server or your own server) with ffmpeg, which is downloaded when missing on Linux, and yt-dlp for links.
 
+## Your own files
+
+`vid2context ./clip.mp4 --mode video` watches a file on your computer. In the web app, pick "Watch it" and drop the video in: it is sent as it is, not reduced to audio, so it has to fit the server's upload limit (100 MB unless `VID2CONTEXT_MAX_UPLOAD_MB` says otherwise). Over HTTP, send it to `POST /api/v1/uploads`, then read `GET /api/v1/context?url=upload:<sha256>&mode=video`. This needs the Node server. The Cloudflare version only transcribes uploads.
+
 ## Bring your own key
 
 - **Command line and MCP:** put the key in `.env` or the environment.

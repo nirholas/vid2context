@@ -1,11 +1,14 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import type { VideoContext } from '@vid2context/core';
+import { clearCooldowns, Registry, type VideoContext, type VideoFile } from '@vid2context/core';
+import stt from '@vid2context/provider-stt-openai-compatible';
 import { describe, expect, it } from 'vitest';
-import { APOLLO_MP3, makeApp, OVH_URL, seededStorage } from './helpers.ts';
+import { APOLLO_MP3, makeApp, OVH_URL, ovh, recordedRoutes, seededStorage } from './helpers.ts';
 
 const mp3 = new Uint8Array(readFileSync(APOLLO_MP3));
 const sha = createHash('sha256').update(mp3).digest('hex');
+const OVH_FILE = 'ovh-whisper-large-v3-turbo.verbose.json';
+const JSON_TYPE = { 'content-type': 'application/json' };
 
 function form(bytes: Uint8Array, filename: string, type = 'audio/mpeg'): FormData {
   const f = new FormData();
@@ -86,12 +89,100 @@ describe('uploads', () => {
     expect((await expired.json()).error.hint).toContain('Upload the file again');
   });
 
-  it('refuses caption and video modes for uploads, which only have audio', async () => {
+  it('refuses captions mode, and video mode where nothing can open a video', async () => {
     const { app } = makeApp();
     await app.request('/api/v1/uploads', { method: 'POST', body: form(mp3, 'apollo.mp3') });
-    const res = await app.request(`/api/v1/context?url=upload:${sha}&mode=captions`);
-    expect(res.status).toBe(400);
-    expect((await res.json()).error.code).toBe('unsupported-input');
+    for (const mode of ['captions', 'video']) {
+      const res = await app.request(`/api/v1/context?url=upload:${sha}&mode=${mode}`);
+      expect(res.status).toBe(400);
+      expect((await res.json()).error.code).toBe('unsupported-input');
+    }
+  });
+
+  it('keeps the notes when speech-to-text was busy and tries only that again', async () => {
+    let opened = 0;
+    let busy = true;
+    const registry = new Registry([stt].flat(), 'node', {
+      openVideo: async (): Promise<VideoFile> => {
+        opened++;
+        return {
+          durationSec: 24,
+          hasAudio: true,
+          async *clips() {},
+          readFrames: async () => ({
+            notes: [{ atSec: 3, kind: 'ocr', text: 'APOLLO 11', producer: 'visual/t/m' }],
+            attempts: [],
+          }),
+          close: async () => {},
+        };
+      },
+    });
+    const routes = recordedRoutes().map((r) =>
+      r.url === OVH_URL
+        ? { ...r, response: () => (busy ? { status: 429, body: '{}' } : { body: ovh(OVH_FILE), headers: JSON_TYPE }) }
+        : r,
+    );
+    const { app } = makeApp({ routes, app: { registry } });
+    await app.request('/api/v1/uploads', { method: 'POST', body: form(mp3, 'apollo.mp4', 'video/mp4') });
+    const watch = async () => (await (await app.request(`/api/v1/context?url=upload:${sha}&mode=video`)).json()) as VideoContext;
+
+    const first = await watch();
+    expect(first.visual?.[0]?.text).toBe('APOLLO 11');
+    expect(first.transcript.segments).toEqual([]);
+
+    busy = false;
+    clearCooldowns();
+    const second = await watch();
+    expect(second.visual).toEqual(first.visual);
+    expect(second.transcript.segments.length).toBeGreaterThan(0);
+    expect(opened).toBe(1);
+  });
+
+  it('watches an upload in video mode: hands over the uploaded bytes, adds the transcript and keeps both', async () => {
+    const opened: (Uint8Array | undefined)[] = [];
+    let closed = 0;
+    const registry = new Registry([stt].flat(), 'node', {
+      openVideo: async (_ref, _ctx, data): Promise<VideoFile> => {
+        opened.push(data);
+        return {
+          durationSec: 24,
+          hasAudio: true,
+          async *clips() {},
+          readFrames: async () => ({
+            notes: [{ atSec: 3, kind: 'description', text: 'The lunar module ladder.', producer: 'visual/t/m' }],
+            attempts: [],
+          }),
+          close: async () => {
+            closed++;
+          },
+        };
+      },
+    });
+    const { app, fetch } = makeApp({ app: { registry } });
+    await app.request('/api/v1/uploads', { method: 'POST', body: form(mp3, 'apollo.mp4', 'video/mp4') });
+    const get = async (query: string) => {
+      const res = await app.request(`/api/v1/context?url=upload:${sha}${query}`);
+      expect(res.status).toBe(200);
+      return (await res.json()) as VideoContext;
+    };
+
+    const context = await get('&mode=video');
+    expect(context.visual?.map((n) => n.text)).toEqual(['The lunar module ladder.']);
+    expect(context.transcript.segments.map((s) => s.text).join(' ')).toContain('one giant leap for mankind');
+    expect(
+      opened.map((d) =>
+        createHash('sha256')
+          .update(d ?? '')
+          .digest('hex'),
+      ),
+    ).toEqual([sha]);
+    expect(closed).toBe(1);
+
+    // Asked again, the notes are reused; a plain request does not get them.
+    expect((await get('&mode=video')).visual).toEqual(context.visual);
+    expect(opened).toHaveLength(1);
+    expect((await get('')).visual).toBeUndefined();
+    expect(fetch.calls.filter((c) => c.url === OVH_URL).length).toBeLessThanOrEqual(2);
   });
 });
 

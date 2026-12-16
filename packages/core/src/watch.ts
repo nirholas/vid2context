@@ -38,7 +38,8 @@ export interface VideoFile {
   close(): Promise<void>;
 }
 
-export type VideoOpener = (ref: VideoRef, ctx: Ctx) => Promise<VideoFile>;
+/** `data`: the video itself, when the caller has it (an upload) and there is no link or path to open. */
+export type VideoOpener = (ref: VideoRef, ctx: Ctx, data?: Uint8Array) => Promise<VideoFile>;
 
 export interface WatchOptions {
   language?: string;
@@ -153,13 +154,15 @@ export async function watchVideo(
       );
     }
     const tried = attempts.some((a) => a.outcome === 'error');
+    // The file itself, or ffmpeg, is the problem: another model would not help, and the error says what would.
+    const unreadable = failure instanceof Vid2ContextError && failure.code === 'unavailable' ? failure.hint : undefined;
     throw Object.assign(
       new Vid2ContextError(
         tried ? 'all-rungs-failed' : 'no-provider',
         tried
           ? `Nothing could watch ${ref.id}. ${failure instanceof Error ? failure.message : ''}`.trim()
           : `No model here can watch ${ref.id}.`,
-        { stage: 'video', hint: HINT, cause: failure },
+        { stage: 'video', hint: unreadable ?? HINT, cause: failure },
       ),
       { attempts },
     );

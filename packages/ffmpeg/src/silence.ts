@@ -247,7 +247,7 @@ export function createSilenceSplitter(settings: SilenceSplitterOptions = {}): Au
       try {
         const src = join(dir, `input${inputExt(audio)}`);
         await writeFile(src, audio.data);
-        const info = await probeWith(tools.ffprobe, src, ctx);
+        const info = await probeWith(tools.ffprobe, src, ctx, { untrusted: true });
         const durationSec = info.durationSec;
         if (!durationSec) {
           throw new Vid2ContextError('unavailable', 'Could not read the audio duration, so it cannot be split.', {

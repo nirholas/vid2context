@@ -17,9 +17,9 @@ export { providerPackages, providers };
  */
 export function createRegistry(): Registry {
   // Loaded on first use: most runs never watch a video.
-  const openVideo: VideoOpener = async (ref, ctx) => {
+  const openVideo: VideoOpener = async (ref, ctx, data) => {
     const frames = await import('@vid2context/provider-visual-frames/node');
-    return frames.openVideo(ref, ctx, (env) => registry.visualRungs(env));
+    return frames.openVideo(ref, ctx, (env) => registry.visualRungs(env), data);
   };
   const registry = new Registry(providers, 'node', { splitters: [splitOnSilence], openVideo });
   return registry;

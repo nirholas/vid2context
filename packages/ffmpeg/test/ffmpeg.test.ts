@@ -203,6 +203,20 @@ describe.skipIf(!HAVE_FFMPEG)('with ffmpeg', () => {
     await expect(probe(bogus, ctx())).rejects.toMatchObject({ code: 'unavailable' });
   });
 
+  it('refuses an untrusted file that is really a playlist naming a file on this machine', async () => {
+    const dir = tempDir();
+    const hls = join(dir, 'hls');
+    writeFileSync(hls, `#EXTM3U\n#EXT-X-TARGETDURATION:60\n#EXTINF:60,\n${MP4}\n#EXT-X-ENDLIST\n`);
+    const concat = join(dir, 'concat');
+    writeFileSync(concat, `ffconcat version 1.0\nfile '${MP4}'\n`);
+    for (const file of [hls, concat]) {
+      await expect(probe(file, ctx(), { untrusted: true })).rejects.toBeInstanceOf(Vid2ContextError);
+    }
+    for (const file of [MP4, MKV, M4A, APOLLO_MP3]) {
+      expect((await probe(file, ctx(), { untrusted: true })).durationSec).toBeGreaterThan(20);
+    }
+  });
+
   it('extracts 16 kHz mono mp3 and flac from a video', async () => {
     const mp3 = await extractAudio(MP4, {}, ctx());
     expect(mp3).toMatchObject({ kind: 'bytes', mimeType: 'audio/mpeg', filename: 'apollo11-first-steps.mp3' });

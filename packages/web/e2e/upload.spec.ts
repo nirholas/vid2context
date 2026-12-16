@@ -1,7 +1,10 @@
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 
 const LIVE = !!process.env.LIVE;
+const VIDEO = fileURLToPath(new URL('../../ffmpeg/test/fixtures/apollo11-first-steps.mp4', import.meta.url));
 const APOLLO = fileURLToPath(new URL('../../../tests/fixtures/media/apollo11-small-step.mp3', import.meta.url));
 
 test('decodes and resamples the Apollo clip to 16 kHz mono in the browser', async ({ page }) => {
@@ -23,6 +26,20 @@ test('decodes and resamples the Apollo clip to 16 kHz mono in the browser', asyn
   await expect(info).toContainText('16 kHz mono');
   await expect(page.getByRole('alert')).toContainText('The upload failed');
   await expect(page.getByTestId('error-hint')).toBeVisible();
+});
+
+test('sends the file itself, undecoded, when it is to be watched', async ({ page }) => {
+  // The upload reaches the real server; only the watching is cut off, because it takes minutes.
+  await page.route('**/api/v1/context?**', (route) => route.abort('connectionrefused'));
+  await page.goto('/app/');
+  await page.getByRole('button', { name: 'Mode: Auto' }).click();
+  await page.getByText('Watch it', { exact: true }).click();
+  const uploaded = page.waitForResponse('**/api/v1/uploads');
+  await page.getByTestId('file-input').setInputFiles(VIDEO);
+  const bytes = readFileSync(VIDEO);
+  const sha = createHash('sha256').update(bytes).digest('hex');
+  expect(await (await uploaded).json()).toMatchObject({ input: `upload:${sha}`, bytes: bytes.length, mimeType: 'video/mp4' });
+  await expect(page).toHaveURL(new RegExp(`url=upload%3A${sha}&mode=video`));
 });
 
 test('rejects a file that is not audio or video with a clear message', async ({ page }) => {

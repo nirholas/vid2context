@@ -26,6 +26,8 @@ import {
   Vid2ContextError,
   type VideoContext,
   type VideoMetadata,
+  type VisualNote,
+  watchVideo,
 } from '@vid2context/core';
 import { type ServerConfig, serverConfig } from './config.ts';
 import { parseRequestKeys, REQUEST_KEYS_HEADER, requestKeyNames } from './request-keys.ts';
@@ -224,20 +226,93 @@ export function createServices(
     });
   };
 
+  /** Mode `video` for an upload: notes on what is seen and heard, plus the transcript as in mode `auto`. */
+  const watchUpload = async (
+    entry: UploadEntry,
+    langKey: string,
+    opts: LoadOptions,
+    backend: UploadBackend,
+    ctx: Ctx,
+  ): Promise<VideoContext> => {
+    const { openVideo } = registry;
+    if (!openVideo) {
+      throw new Vid2ContextError('unsupported-input', 'This server cannot watch uploaded files, only transcribe them.', {
+        hint: 'Use mode "auto", or run vid2context on your computer: vid2context ./video.mp4 --mode video.',
+      });
+    }
+    const watchedKey = `watched:${langKey}`;
+    const saved = opts.refresh ? null : await uploads.getContext(entry, watchedKey, backend);
+    // Someone who brought a key wants a model to watch, not the frames an earlier caller got without one.
+    const byModel = saved?.attempts.some((a) => a.stage === 'video' && a.outcome === 'ok');
+    const watched = byModel || userKeys(ctx).length === 0 ? saved : null;
+    if (watched?.transcript.segments.length) return watched;
+    const who = hostedFor.get(ctx)?.principal ?? '';
+    const key = `watch-upload\u0000${entry.sha256}\u0000${langKey}\u0000${opts.refresh ?? false}\u0000${who}\u0000${keysTag(ctx)}`;
+    return shared(key, ctx, async (runCtx) => {
+      const ref = uploadRef(entry);
+      const metadata = uploadMetadata(entry);
+      const reg = registryFor(ctx);
+      // Watched before without getting a transcript (speech-to-text was busy): keep the notes, try only that again.
+      const attempts: Attempt[] = watched?.attempts.filter((a) => a.stage !== 'stt') ?? [
+        { id: 'uploads', stage: 'resolve', outcome: 'ok', detail: ref.id },
+      ];
+      let transcript = (await uploads.getContext(entry, langKey, backend))?.transcript;
+      let notes: VisualNote[] = watched?.visual ?? [];
+      if (notes.length === 0) {
+        try {
+          const res = await watchVideo(
+            { rungs: reg.videoRungs(runCtx.env), openVideo: (r, c) => openVideo(r, c, entry.data) },
+            ref,
+            { language: opts.language, transcript: !transcript, metadata },
+            runCtx,
+          );
+          attempts.push(...res.attempts);
+          notes = res.notes;
+          transcript ??= res.transcript;
+        } catch (err) {
+          throw Object.assign(err as object, { attempts: [...attempts, ...attemptsOf(err)] });
+        }
+      }
+      if (!transcript) {
+        try {
+          const res = await transcribe(reg, ref, uploadAudio(entry), { stt: { language: opts.language } }, runCtx);
+          attempts.push(...res.attempts);
+          transcript = res.transcript;
+        } catch (err) {
+          if (runCtx.signal?.aborted) throw err;
+          attempts.push(...attemptsOf(err));
+        }
+      }
+      const context: VideoContext = {
+        metadata,
+        // A silent video has nothing to transcribe, but it was watched: the notes are the context.
+        transcript: transcript ?? {
+          ref,
+          language: opts.language ?? 'und',
+          origin: 'video-model',
+          producer: notes[0]?.producer ?? 'video',
+          segments: [],
+          createdAt: new Date().toISOString(),
+        },
+        visual: notes,
+        attempts,
+      };
+      await uploads.putContext(entry, watchedKey, context, backend);
+      return context;
+    });
+  };
+
   const loadUpload = async (input: string, opts: LoadOptions, ctx: Ctx): Promise<VideoContext> => {
     const entry = await getUpload(input, ctx);
     const mode = opts.mode ?? 'auto';
-    if (mode === 'captions' || mode === 'video') {
-      throw new Vid2ContextError(
-        'unsupported-input',
-        `Uploads are transcribed from their audio; mode "${mode}" does not apply.`,
-        {
-          hint: 'Use mode "auto" or "stt" (or leave mode out) for uploaded files.',
-        },
-      );
+    if (mode === 'captions') {
+      throw new Vid2ContextError('unsupported-input', 'Uploads have no captions; mode "captions" does not apply.', {
+        hint: 'Use mode "auto" or "stt" (or leave mode out) to transcribe the file, or "video" to watch it too.',
+      });
     }
     const langKey = opts.language ?? '';
     const backend = await uploadBackend(ctx);
+    if (mode === 'video') return watchUpload(entry, langKey, opts, backend, ctx);
     const cached = await uploads.getContext(entry, langKey, backend);
     if (cached) return cached;
     const who = hostedFor.get(ctx)?.principal ?? '';

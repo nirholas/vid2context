@@ -1,11 +1,11 @@
 /**
  * Open a video on this machine so it can be watched (core `watch.ts`): a link
  * is downloaded once with yt-dlp at 480p or lower, a local file is used where
- * it is. The result cuts clips for video models and reads frames for everyone
+ * it is, and uploaded bytes are written to a temporary file. The result cuts clips for video models and reads frames for everyone
  * else. The Node registry hands `openVideo` to the pipeline.
  */
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, rm } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -21,7 +21,7 @@ import {
   type VisualNote,
   type VisualRung,
 } from '@vid2context/core';
-import { dataHome, extractAudio, locateFfmpeg, probe, runProcess } from '@vid2context/ffmpeg';
+import { dataHome, extractAudio, locateFfmpeg, type ProbeResult, probe, runProcess } from '@vid2context/ffmpeg';
 import { downloadVideo, WATCH_FORMAT, WATCH_FORMAT_RETRY } from './download.ts';
 import { type ExtractVisualOptions, type ExtractVisualResult, extractVisualNotes } from './index.ts';
 
@@ -48,6 +48,30 @@ export function clipArgs(input: string, out: string, startSec: number, lengthSec
 function sourceOf(ref: VideoRef): string {
   const url = ref.url ?? ref.input;
   return /^file:/i.test(url) ? fileURLToPath(url) : url;
+}
+
+/** The video as a file on this machine. */
+async function localPath(ref: VideoRef, dir: string, ctx: Ctx, data?: Uint8Array): Promise<string> {
+  if (data) {
+    const path = join(dir, 'upload');
+    await writeFile(path, data);
+    return path;
+  }
+  const source = sourceOf(ref);
+  return /^https?:\/\//i.test(source) ? fetchVideo(source, dir, ctx) : source;
+}
+
+/** Probe uploaded bytes. ffprobe's own message names a path on this machine, so the uploader gets a plain one. */
+async function probeUpload(path: string, ctx: Ctx): Promise<ProbeResult> {
+  try {
+    return await probe(path, ctx, { untrusted: true });
+  } catch (err) {
+    if (ctx.signal?.aborted) throw err;
+    ctx.log.warn('cannot read an uploaded video', { error: err instanceof Error ? err.message : String(err) });
+    throw new Vid2ContextError('unavailable', 'This file is not a video that can be read here.', {
+      hint: 'Check that it plays on your computer, or convert it to MP4 (H.264).',
+    });
+  }
 }
 
 async function fetchVideo(url: string, dir: string, ctx: Ctx): Promise<string> {
@@ -106,16 +130,20 @@ export async function readFramesWith(
   return { notes: notes.sort((a, b) => a.atSec - b.atSec), attempts };
 }
 
-export async function openVideo(ref: VideoRef, ctx: Ctx, visualRungs: (env: Ctx['env']) => VisualRung[]): Promise<VideoFile> {
+export async function openVideo(
+  ref: VideoRef,
+  ctx: Ctx,
+  visualRungs: (env: Ctx['env']) => VisualRung[],
+  data?: Uint8Array,
+): Promise<VideoFile> {
   const tmp = join(dataHome(ctx.env), 'cache', `watch-${randomUUID()}`);
   await mkdir(tmp, { recursive: true });
   const close = () => rm(tmp, { recursive: true, force: true });
   try {
     // Fetches the managed build when none is installed; everything below needs it.
     const { ffmpeg } = await locateFfmpeg(ctx, { download: true });
-    const source = sourceOf(ref);
-    const path = /^https?:\/\//i.test(source) ? await fetchVideo(source, tmp, ctx) : source;
-    const info = await probe(path, ctx);
+    const path = await localPath(ref, tmp, ctx, data);
+    const info = await (data ? probeUpload(path, ctx) : probe(path, ctx));
     const durationSec = info.durationSec ?? 0;
     if (!info.streams.some((s) => s.type === 'video' && !s.isAttachedPic) || durationSec <= 0) {
       throw new Vid2ContextError('unavailable', `${ref.id} has no picture to watch.`, {

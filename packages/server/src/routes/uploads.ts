@@ -5,7 +5,7 @@
  * any route taking a `url` (and POST /pack, POST /bundle) accepts while it
  * lives. Large video files should be reduced to audio in the browser first
  * (the web app does this), both for the size cap and for speech-to-text
- * upload limits.
+ * upload limits. Mode `video` needs the video itself.
  */
 import { Vid2ContextError } from '@vid2context/core';
 import { Hono } from 'hono';
@@ -29,7 +29,7 @@ export function uploadRoutes({ services, docs }: RouteDeps): Hono<AppEnv> {
     path: '/api/v1/uploads',
     summary: 'Upload an audio or video file; returns an input (upload:<sha256>) for the other routes.',
     description:
-      'Size cap VID2CONTEXT_MAX_UPLOAD_MB (default 100). Kept for VID2CONTEXT_UPLOAD_TTL_MIN minutes (default 60), in R2 when the storage backend has a bucket bound, else in memory, and never saved to the library. Reduce large videos to audio before uploading.',
+      'Size cap VID2CONTEXT_MAX_UPLOAD_MB (default 100). Kept for VID2CONTEXT_UPLOAD_TTL_MIN minutes (default 60), in R2 when the storage backend has a bucket bound, else in memory, and never saved to the library. Reduce large videos to audio before uploading, unless you want them watched (mode=video), which needs the picture.',
     tags: ['uploads'],
     body: {
       content: {

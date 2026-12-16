@@ -68,11 +68,16 @@ function errInfo(err: unknown): { reason: string; detail: string } {
   return { reason: 'error', detail: (err instanceof Error ? err.message : String(err)).slice(0, 300) };
 }
 
+const sttWasBusy = (a: Attempt): boolean =>
+  a.stage === 'stt' && a.outcome !== 'ok' && /^(rate-limited|cooldown|timeout)/.test(a.reason ?? '');
+
 function cacheUsable(cached: VideoContext, opts: GetContextOptions): boolean {
   if (opts.language && !cached.transcript.language.toLowerCase().startsWith(opts.language.toLowerCase())) return false;
   const origin = cached.transcript.origin;
   if (opts.mode === 'stt' && origin !== 'stt') return false;
   if (opts.mode === 'video' && !cached.visual?.length) return false;
+  // Watched while speech-to-text was busy: whoever wants the words gets another try, not the saved gap.
+  if (opts.mode !== 'video' && cached.transcript.segments.length === 0 && cached.attempts.some(sttWasBusy)) return false;
   if (opts.mode === 'captions' && (origin === 'stt' || origin === 'video-model')) return false;
   if (opts.allowAuto === false && origin === 'auto-captions') return false;
   if (opts.allowTranslated === false && cached.transcript.translated) return false;

@@ -1,7 +1,8 @@
 /**
  * A dropped file, step by step: read, decode, convert to 16 kHz mono, then
  * either upload it to the API (POST /uploads, then run upload:<sha256>) or,
- * in client-only mode, transcribe it here in the browser. Loaded on demand.
+ * in client-only mode, transcribe it here in the browser. Watch it mode needs
+ * the picture, so the file is uploaded as it is. Loaded on demand.
  */
 import { CircleCheck, CircleDashed } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -40,10 +41,13 @@ export function UploadRun({
   clientOnly: boolean;
   onCancel: () => void;
 }) {
+  const asIs = !clientOnly && options.mode === 'video';
   const steps: StepId[] = clientOnly
     ? ['read', 'decode', 'encode', 'model', 'transcribe']
-    : ['read', 'decode', 'encode', 'upload'];
-  const [step, setStep] = useState<StepId>('read');
+    : asIs
+      ? ['upload']
+      : ['read', 'decode', 'encode', 'upload'];
+  const [step, setStep] = useState<StepId>(asIs ? 'upload' : 'read');
   const [percent, setPercent] = useState<number | undefined>(0);
   const [prepared, setPrepared] = useState<Prepared>();
   const [error, setError] = useState<unknown>();
@@ -54,6 +58,13 @@ export function UploadRun({
     async (signal: AbortSignal) => {
       setError(undefined);
       setPrepared(undefined);
+      const upload = async (blob: Blob, filename: string) => {
+        setStep('upload');
+        setPercent(0);
+        const res = await uploadFile(blob, filename, (loaded, total) => setPercent((loaded / total) * 100), signal);
+        navigate(runSearch({ ...options, url: res.input }));
+      };
+      if (asIs) return upload(file, file.name);
       const t0 = performance.now();
       const p = await prepareFile(
         file,
@@ -71,18 +82,7 @@ export function UploadRun({
       const decodeMs = Math.round(performance.now() - t0);
       setPrepared(p);
 
-      if (!clientOnly) {
-        setStep('upload');
-        setPercent(0);
-        const res = await uploadFile(
-          p.upload.blob,
-          p.upload.filename,
-          (loaded, total) => setPercent((loaded / total) * 100),
-          signal,
-        );
-        navigate(runSearch({ ...options, url: res.input }));
-        return;
-      }
+      if (!clientOnly) return upload(p.upload.blob, p.upload.filename);
 
       setStep('model');
       setPercent(undefined);
@@ -113,7 +113,7 @@ export function UploadRun({
       await putEntry(summarize(context, { input, mode: options.mode, lang: options.lang }, bundle.files.length));
       navigate(runSearch({ ...options, url: input }));
     },
-    [file, options, clientOnly],
+    [file, options, clientOnly, asIs],
   );
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: attempt restarts the run on "Try again"
@@ -134,7 +134,7 @@ export function UploadRun({
         <div className="flex flex-wrap items-start gap-3">
           <div className="min-w-0 flex-1">
             <h2 className="text-base font-semibold text-fg">
-              {clientOnly ? 'Transcribing in your browser' : 'Preparing your file'}
+              {clientOnly ? 'Transcribing in your browser' : asIs ? 'Uploading your video' : 'Preparing your file'}
             </h2>
             <p className="truncate font-mono text-sm text-muted">
               {file.name} ({formatBytes(file.size)})

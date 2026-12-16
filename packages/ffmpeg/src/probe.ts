@@ -244,18 +244,30 @@ export function hasVideo(p: ProbeResult): boolean {
   return p.streams.some((s) => s.type === 'video' && !s.isAttachedPic);
 }
 
+/**
+ * Containers a file from a stranger may use. Playlists (HLS, DASH, concat) are
+ * left out on purpose: they name other files, which ffmpeg would open on this
+ * machine. ffmpeg picks the format from the content, so once a file passes
+ * this probe, later runs on it read the same format.
+ */
+const UNTRUSTED_CONTAINERS = [
+  ...['mov', 'matroska', 'webm', 'avi', 'flv', 'mpeg', 'mpegts', 'mpegvideo', 'asf', 'mxf', 'gif', 'ogg', 'mp3', 'wav', 'w64'],
+  ...['flac', 'aac', 'ac3', 'eac3', 'aiff', 'amr', 'caf', 'ape', 'wv', 'au', 'rm', 'dts'],
+].join(',');
+
+export interface ProbeOptions {
+  timeoutMs?: number;
+  /** The file came from someone else: refuse formats that can point at other files. */
+  untrusted?: boolean;
+}
+
 /** Probe a file path or http(s) URL with ffprobe. Never downloads ffmpeg. */
-export async function probe(input: string, ctx: FfCtx = {}, opts: { timeoutMs?: number } = {}): Promise<ProbeResult> {
+export async function probe(input: string, ctx: FfCtx = {}, opts: ProbeOptions = {}): Promise<ProbeResult> {
   return withToolsFor(toInput(input), ctx, { download: false }, (tools) => probeWith(tools.ffprobe, input, ctx, opts));
 }
 
 /** Probe with a known ffprobe binary (skips locating). */
-export async function probeWith(
-  ffprobe: string,
-  input: string,
-  ctx: FfCtx = {},
-  opts: { timeoutMs?: number } = {},
-): Promise<ProbeResult> {
+export async function probeWith(ffprobe: string, input: string, ctx: FfCtx = {}, opts: ProbeOptions = {}): Promise<ProbeResult> {
   const target = toInput(input);
   const res = await runProcess(
     ffprobe,
@@ -269,6 +281,7 @@ export async function probeWith(
       '-show_streams',
       '-show_chapters',
       ...inputGuards(target),
+      ...(opts.untrusted ? ['-format_whitelist', UNTRUSTED_CONTAINERS] : []),
       '-i',
       target,
     ],

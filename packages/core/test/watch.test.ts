@@ -126,6 +126,15 @@ describe('video mode', () => {
     expect(calls).toMatchObject({ opened: 1, closed: 1 });
   });
 
+  it('says what is wrong with a file that cannot be read, instead of asking for a key', async () => {
+    const { watch } = setup({
+      frames: async () => {
+        throw new Vid2ContextError('unavailable', 'This file is not a video.', { hint: 'Check that it plays.' });
+      },
+    });
+    await expect(watch()).rejects.toMatchObject({ code: 'all-rungs-failed', hint: 'Check that it plays.' });
+  });
+
   it('does not open the video when a model watched it by link', async () => {
     const { watch, calls } = setup({ understand: async () => ({ visual: seen, model: 'm' }), frames: async () => [] });
     await watch();
@@ -166,6 +175,23 @@ describe('video mode', () => {
   it('says in the attempts which part was not watched', async () => {
     const { watch } = setup({ understand: async () => ({ visual: seen, model: 'm', warnings: ['Not watched: 0:10 to 0:19.'] }) });
     expect((await watch()).attempts).toContainEqual(expect.objectContaining({ stage: 'video', reason: 'partial' }));
+  });
+
+  it('does not give out the empty transcript of a video watched while speech-to-text was busy', async () => {
+    const storage = new MemoryStorage();
+    const gap = (reason: string): VideoContext => ({
+      ...real,
+      visual: seen,
+      transcript: { ...real.transcript, origin: 'video-model', segments: [] },
+      attempts: [{ id: 'stt/t/m', stage: 'stt', outcome: 'error', reason }],
+    });
+    const { watch } = setup({ understand: async () => ({ visual: seen, model: 'm' }) });
+    await storage.putContext(gap('rate-limited-429'));
+    expect((await watch({ storage })).transcript.segments).toEqual([]);
+    expect((await watch({ storage, mode: 'auto' })).transcript.segments.length).toBeGreaterThan(0);
+    // A clip with nothing to hear stays as it is.
+    await storage.putContext(gap('empty'));
+    expect((await watch({ storage, mode: 'auto' })).visual).toEqual(seen);
   });
 
   it('watches a video the library only has a transcript of, then reuses the notes', async () => {
