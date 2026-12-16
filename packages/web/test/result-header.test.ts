@@ -4,6 +4,7 @@ import type { VideoContext } from '@vid2context/core';
 import { createElement } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ResultHeader } from '../src/components/results/ResultHeader.tsx';
+import { TranscriptTab } from '../src/components/results/TranscriptTab.tsx';
 import { recorded, sharedContext } from './helpers.ts';
 
 afterEach(cleanup);
@@ -34,6 +35,24 @@ describe('ResultHeader', () => {
     expect(screen.getAllByTestId('origin-badge')[0]?.firstChild?.textContent).toBe(
       'Transcribed by stt/cloudflare/@cf/openai/whisper-large-v3-turbo',
     );
+  });
+
+  it('says when a second speech model heard lines differently, and shows both readings on those lines', () => {
+    const base = recorded('context-jNQXAC9IVRw.json').body as VideoContext;
+    const first = base.transcript.segments[0];
+    if (!first) throw new Error('the recording has no segments');
+    const line = { startSec: first.startSec, endSec: first.endSec, text: first.text, heard: 'all right' };
+    const check = {
+      producer: 'stt/cloudflare/@cf/deepgram/nova-3',
+      model: '@cf/deepgram/nova-3',
+      agreement: 0.9,
+      doubtful: [line],
+    };
+    const context = { ...base, transcript: { ...base.transcript, check } };
+    render(createElement(ResultHeader, { context }));
+    expect(screen.getAllByTestId('origin-badge').map((b) => b.firstChild?.textContent)[1]).toBe('1 doubtful line');
+    render(createElement(TranscriptTab, { context }));
+    expect(screen.getAllByTestId('doubtful').map((d) => d.textContent)).toEqual(['Doubtful: another model heard "all right"']);
   });
 
   it('adds a machine-translated badge when the transcript was translated', () => {

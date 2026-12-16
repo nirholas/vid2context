@@ -68,6 +68,7 @@ describe('rung lists', () => {
       'stt/cloudflare-binding/@cf/openai/whisper',
       'stt/cloudflare/@cf/openai/whisper-large-v3-turbo',
       'stt/cloudflare/@cf/openai/whisper',
+      'stt/cloudflare-binding/@cf/deepgram/nova-3',
       'stt/cloudflare/@cf/deepgram/nova-3',
       'llm/cloudflare-binding/@cf/meta/llama-3.3-70b-instruct-fp8-fast',
       'llm/cloudflare-binding/@cf/openai/gpt-oss-120b',
@@ -108,6 +109,7 @@ describe('rung lists', () => {
     expect(sttRungs(env).map((r) => r.id)).toEqual([
       'stt/cloudflare-binding/@cf/openai/whisper',
       'stt/cloudflare/@cf/openai/whisper',
+      'stt/cloudflare-binding/@cf/deepgram/nova-3',
       'stt/cloudflare/@cf/deepgram/nova-3',
     ]);
     const llm = llmRungs(env);

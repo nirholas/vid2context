@@ -1,0 +1,57 @@
+{
+  "en": {
+    "language": "en",
+    "whisper": [
+      {
+        "startSec": 0.0,
+        "endSec": 7.0,
+        "text": "The tribal chieftain called for the boy and presented him with 50 pieces of gold."
+      }
+    ],
+    "sensevoice": "The tribal chieftain called for the boy and presented him with 50 pieces of code."
+  },
+  "ja": {
+    "language": "ja",
+    "whisper": [
+      {
+        "startSec": 0.0,
+        "endSec": 6.08,
+        "text": "うちの中学は弁当制で、持っていけない場合は50円の学校販売のパンを買う。"
+      }
+    ],
+    "sensevoice": "うちの中学は弁当制で持っていきない場合は50円の学校販売のパンを買う。"
+  },
+  "ko": {
+    "language": "ko",
+    "whisper": [
+      {
+        "startSec": 0.0,
+        "endSec": 4.6,
+        "text": "조금만 생각을 하면서 살면 훨씬 편할 거야"
+      }
+    ],
+    "sensevoice": "조금만 생각을 하면서 살면 훨씬 편할 거야."
+  },
+  "yue": {
+    "language": "zh",
+    "whisper": [
+      {
+        "startSec": 0.0,
+        "endSec": 5.12,
+        "text": "這幾個字都表達不到我想講的意思"
+      }
+    ],
+    "sensevoice": "呢几个字都表达唔到我想讲嘅意思。"
+  },
+  "zh": {
+    "language": "zh",
+    "whisper": [
+      {
+        "startSec": 0.0,
+        "endSec": 5.6,
+        "text": "开放时间早上九点至下午五点"
+      }
+    ],
+    "sensevoice": "开饭时间早上9点至下午5点。"
+  }
+}

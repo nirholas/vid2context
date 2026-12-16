@@ -181,7 +181,37 @@ export function metadataLines(context: VideoContext): string[] {
   lines.push(`- Source: ${url ?? m.ref.id}`);
   lines.push(`- Language: ${t.language}`);
   lines.push(`- Transcript: ${describeOrigin(t)}${t.translated ? ', machine-translated' : ''}`);
+  if (t.origin === 'stt') {
+    lines.push(
+      t.check
+        ? `- Accuracy check: a second speech model (${t.check.model}) agrees on ${Math.round(t.check.agreement * 100)}% of the words`
+        : "- Accuracy check: none, this is one speech model's reading and words may be misheard",
+    );
+  }
   return lines;
+}
+
+/** Doubtful lines listed in a document; the json format has them all. */
+const MAX_DOUBTFUL = 8;
+
+/**
+ * Where a second speech model heard something else, as a blockquote for the
+ * top of the transcript, or undefined when there is nothing to warn about.
+ * `list: false` keeps the warning and leaves the lines out.
+ */
+export function doubtfulNote(context: VideoContext, list = true): string | undefined {
+  const lines = context.transcript.check?.doubtful ?? [];
+  if (!lines.length) return undefined;
+  const hours = usesHours(context);
+  const count = lines.length === 1 ? 'one line' : `${lines.length} lines`;
+  const head = `Two speech models heard ${count} of this audio differently. The wording there is doubtful: do not quote it as exact, and say so if you rely on it or translate it.`;
+  if (!list) return `> ${head}`;
+  const shown = lines.slice(0, MAX_DOUBTFUL).map((d) => {
+    const heard = d.heard ? `"${escapeMd(cleanText(d.heard))}"` : 'nothing';
+    return `> - [${formatTimestamp(d.startSec, hours)}] "${escapeMd(cleanText(d.text))}", the other model heard ${heard}`;
+  });
+  if (lines.length > MAX_DOUBTFUL) shown.push(`> - and ${lines.length - MAX_DOUBTFUL} more, listed in the json format`);
+  return [`> ${head}`, '>', ...shown].join('\n');
 }
 
 /** `**Author** (creator, pinned, 12 likes): text`, replies indented under their parent. */

@@ -12,6 +12,7 @@
  */
 import type { AudioSplitter } from './audio-split.ts';
 import { attemptsOf, runChain } from './chain.ts';
+import { crossCheck } from './cross-check.ts';
 import { Vid2ContextError } from './errors.ts';
 import {
   audioDurationSec,
@@ -310,6 +311,12 @@ export async function transcribe(
     const guard = guardSegments(transcript.segments);
     transcript.segments = guard.segments;
     if (guard.attempt) attempts.push(guard.attempt);
+    if (!diarize) {
+      const length = (audio.kind === 'bytes' ? audioDurationSec(audio) : audio.durationSec) ?? transcript.segments.at(-1)?.endSec;
+      const second = await crossCheck(rungs, audio, length, transcript, opts, ctx);
+      if (second.check) transcript.check = second.check;
+      attempts.push(...second.attempts);
+    }
     return { transcript, attempts };
   } catch (err) {
     // An abort (including one during the loop retry above) ends here: never start another long-audio run for it.

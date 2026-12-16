@@ -6,12 +6,15 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Speech-to-text gets a second opinion. Audio up to 2 minutes is transcribed again by a free model from another family (nova-3 or Voxtral next to Whisper), and the lines the two heard differently are listed in `transcript.check`, warned about in `context.md` and Markdown, and marked in the web app. Prompted by a Mandarin clip whose transcript was mostly wrong while Whisper reported about 80 percent confidence. `VID2CONTEXT_STT_CHECK_MAX_SEC` sets the length, 0 turns it off.
+- Cloudflare: nova-3 also runs through the Workers AI binding, so the public site can use it. Built from the model's published input schema; not yet run live.
 - `--mode video` works. It used to fail every time, because nothing implemented it. A model now watches the video and notes, with times, what the transcript leaves out: on-screen text, what happens, sounds and mood (new `VisualNote` kinds `action`, `sound` and `mood`). Gemini (free tier, YouTube links without a download), free OpenRouter and NVIDIA video models, or your own vLLM or llama.cpp server. With no key, frames are read with local OCR and a keyless vision model. The hosted and self-hosted video models have not answered a real request yet, for lack of a key; see docs/guides/watching-videos.md.
 - ChatGPT, Claude and Grok models can read video frames with your own key, and OpenRouter vision models with `OPENROUTER_VISION_MODEL`.
 - Site: `/.well-known/security.txt` (RFC 9116) pointing at the private advisory form and SECURITY.md. Its `Expires` is set 180 days ahead at build time, so every deploy renews it.
 
 ### Changed
 
+- Speech-to-text transcripts that nothing checked now say so in `context.md` and Markdown ("Accuracy check: none").
 - Video mode keeps the captions as the transcript and asks the model for one only when there are none.
 - Markdown and text output include the notes of a video that was watched, without `includeVisual`.
 - Vision models describe every frame, not only frames without text.

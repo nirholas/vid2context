@@ -140,6 +140,8 @@ export interface SttOptions {
   /** Text that biases recognition (names, jargon). */
   prompt?: string;
   diarize?: boolean;
+  /** Ask a second, unrelated speech model about short audio and list the lines where they differ. Default true. */
+  check?: boolean;
 }
 
 export interface SttResult {

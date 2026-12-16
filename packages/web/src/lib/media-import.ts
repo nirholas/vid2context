@@ -52,7 +52,7 @@ function prepareStep(s: PrepareStage): MediaStep {
 
 /** The id of the speech-to-text rung that succeeded, from a run's attempts. */
 export function transcriberOf(attempts: Attempt[]): string | undefined {
-  return attempts.findLast((a) => a.stage === 'stt' && a.outcome === 'ok')?.id;
+  return attempts.findLast((a) => a.stage === 'stt' && a.outcome === 'ok' && a.reason !== 'cross-check')?.id;
 }
 
 /** Keep what POST /imports accepts: non-empty text, finite times. Throws no-transcript when nothing is left. */

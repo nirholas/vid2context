@@ -7,9 +7,11 @@
  *                                      are rebuilt from the words. Reports no language.
  *   @cf/deepgram/nova-3                Deepgram hosted by Cloudflare: raw bytes over REST with Deepgram's feature
  *                                      flags as URL parameters. With diarize=true it labels speakers, which no
- *                                      Whisper model does. REST only: the binding input for it is not verified.
+ *                                      Whisper model does. The binding takes { audio: { body, contentType } } plus
+ *                                      the same flags as JSON (the model's published input schema).
  *
- * Input formats verified against the live models on 2026-11-14 (see test/fixtures/README.md).
+ * Input formats verified against the live models on 2026-11-14 (see test/fixtures/README.md), except nova-3
+ * through the binding, which has not been run live.
  */
 import {
   type AudioInput,
@@ -209,17 +211,19 @@ export async function transcribe(
   const audio = await toBytes(input, ctx, label);
   if (audio.data.byteLength === 0) throw new Vid2ContextError('bad-request', `${label}: the audio is empty.`);
   if (isDeepgramModel(model)) {
-    if (t.kind !== 'rest') {
-      throw new Vid2ContextError('bad-request', `${label}: Deepgram models run over REST only.`, {
-        hint: 'Set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN and use the stt/cloudflare/... rung.',
-      });
-    }
+    const contentType = audio.mimeType || 'audio/mpeg';
+    const query = deepgramQuery(opts);
+    const flags = Object.fromEntries(Object.entries(query).map(([k, v]) => [k, v === 'true' ? true : v === 'false' ? false : v]));
     const result = (await runModel(
       ctx,
       t,
       model,
-      { bytes: audio.data, contentType: audio.mimeType || 'audio/mpeg', json: {}, query: deepgramQuery(opts) },
-      { label, timeoutMs: 600_000 },
+      { bytes: audio.data, contentType, json: {}, query },
+      {
+        label,
+        timeoutMs: 600_000,
+        bindingInput: { audio: { body: new Response(audio.data.slice()).body, contentType }, ...flags },
+      },
     )) as DeepgramOutput;
     return { ...parseDeepgram(result, Boolean(opts.diarize), opts.language), model };
   }

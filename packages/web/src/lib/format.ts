@@ -100,6 +100,23 @@ export function originBadges(t: Transcript): OriginBadge[] {
         title: `No captions were available, so the audio was transcribed by ${t.producer}${t.model ? ` (${t.model})` : ''}.`,
         tone: 'ok',
       });
+      if (t.check) {
+        const pct = Math.round(t.check.agreement * 100);
+        const n = t.check.doubtful.length;
+        out.push(
+          n > 0
+            ? {
+                label: `${n} doubtful ${n === 1 ? 'line' : 'lines'}`,
+                title: `A second speech model (${t.check.model}) agrees on ${pct}% of the words. The lines it heard differently are marked in the transcript.`,
+                tone: 'warn',
+              }
+            : {
+                label: 'Cross-checked',
+                title: `A second speech model (${t.check.model}) agrees on ${pct}% of the words.`,
+                tone: 'good',
+              },
+        );
+      }
       break;
     case 'video-model':
       out.push({

@@ -8,6 +8,7 @@ import type { VideoContext } from '../types.ts';
 import type { FormatOptions, Formatter } from './index.ts';
 import {
   commentLines,
+  doubtfulNote,
   escapeMd,
   excerpt,
   groupParagraphs,
@@ -43,6 +44,9 @@ export function renderMarkdown(context: VideoContext, opts: FormatOptions): stri
       : '';
     blocks.push(`## Description\n\n${quote(d.text)}${note}`);
   }
+
+  const doubts = doubtfulNote(context);
+  if (doubts) blocks.push(doubts);
 
   const paras = groupParagraphs(context.transcript.segments, chapters);
   let section = -2;

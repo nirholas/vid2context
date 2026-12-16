@@ -38,6 +38,20 @@ Any server that implements `POST /v1/audio/transcriptions` works. Point `LOCAL_S
 
 Set `LOCAL_STT_API_KEY` only if your server requires one. These defaults are exported as `LOCAL_STT_PRESETS` from `@vid2context/provider-stt-openai-compatible`.
 
+## Second opinion
+
+A speech model does not know when it misheard. On a noisy 14 second Mandarin clip, Whisper large-v3-turbo turned words into nonsense and still scored itself about 80 percent sure. So audio up to 2 minutes long is transcribed a second time by a model from another family, and the lines where the two differ are listed:
+
+- `transcript.check` in the json format: `{ producer, model, agreement, doubtful: [{ startSec, endSec, text, heard }] }`.
+- `context.md`, the Markdown format and "Copy for agents": an "Accuracy check" line, and a warning above the transcript that quotes both readings and tells the model not to quote those lines as exact.
+- The web app: a badge, and both readings on each doubtful line.
+
+The transcript itself never changes. A disagreement means the words are doubtful; it does not say which model is right, and on noisy audio the second model is sometimes the one that is wrong. Two models can also make the same mistake, so full agreement is a good sign, not proof.
+
+It runs when a free rung from another family is enabled next to the one that answered: nova-3 on Cloudflare or Voxtral on Mistral next to any Whisper. Every Whisper counts as one family, so the keyless setup (OVH Whisper only) has no second opinion, and the context says so. Paid rungs are never used for it, and a failed check leaves the transcript as it is, with the reason in `attempts` (marked `cross-check`). It is skipped for audio that had to be split, for speaker labels, for live transcription and when a rung is pinned.
+
+The check sends the audio to one more service and uses its quota. Turn it off with `VID2CONTEXT_STT_CHECK_MAX_SEC=0` or `stt: { check: false }`, or set another length in seconds.
+
 ## Better transcripts for free
 
 - **Prompt biasing.** Whisper spells names and jargon better when they appear in the prompt. `promptFromMetadata(metadata)` builds one from the video's title, channel name, chapter titles and tags (800 characters by default, inside Whisper's 224-token window). Pass it as `SttOptions.prompt`. Mistral receives it as `context_bias`.

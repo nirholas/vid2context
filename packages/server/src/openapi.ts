@@ -153,9 +153,19 @@ export const SCHEMAS: Record<string, Schema> = {
       model: str(),
       translated: { type: 'boolean' },
       segments: arr(ref('Segment')),
+      check: ref('TranscriptCheck'),
       createdAt: str(),
     },
     ['ref', 'language', 'origin', 'producer', 'segments', 'createdAt'],
+  ),
+  TranscriptCheck: obj(
+    {
+      producer: str(),
+      model: str(),
+      agreement: num(),
+      doubtful: arr(obj({ startSec: num(), endSec: num(), text: str(), heard: str() }, ['startSec', 'endSec', 'text', 'heard'])),
+    },
+    ['producer', 'model', 'agreement', 'doubtful'],
   ),
   VisualNote: obj(
     {

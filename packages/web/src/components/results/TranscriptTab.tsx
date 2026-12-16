@@ -62,6 +62,8 @@ interface RowProps {
   ts: string;
   url: string | undefined;
   ranges: [number, number][] | undefined;
+  /** What a second speech model heard here, when it differs. */
+  heard: string | undefined;
   /** The current match key, only when it is in this row, so other rows skip re-rendering. */
   current: string | undefined;
 }
@@ -72,7 +74,7 @@ interface RowProps {
  * screen. Rows stay in the DOM, so chapter jumps, scroll-to-match and the browser's find work on a
  * 3-hour transcript as on a short one.
  */
-const TranscriptRow = memo(function TranscriptRow({ index, segment, ts, url, ranges, current }: RowProps) {
+const TranscriptRow = memo(function TranscriptRow({ index, segment, ts, url, ranges, heard, current }: RowProps) {
   return (
     <li
       data-seg={index}
@@ -95,6 +97,11 @@ const TranscriptRow = memo(function TranscriptRow({ index, segment, ts, url, ran
       <span className="text-fg">
         {segment.speaker && <span className="mr-1 font-semibold">{segment.speaker}:</span>}
         {highlight(segment.text, ranges, current, index)}
+        {heard !== undefined && (
+          <span className="block border-l-2 border-warning/60 pl-2 text-xs text-muted" data-testid="doubtful">
+            Doubtful: another model heard {heard ? `"${heard}"` : 'nothing here'}
+          </span>
+        )}
       </span>
     </li>
   );
@@ -112,6 +119,10 @@ export function TranscriptTab({ context }: { context: VideoContext }) {
   const [cursor, setCursor] = useState(0);
   const listRef = useRef<HTMLOListElement>(null);
   const searchId = useId();
+  const doubts = useMemo(
+    () => new Map(context.transcript.check?.doubtful.map((d) => [`${d.startSec}|${d.text}`, d.heard])),
+    [context.transcript.check],
+  );
   const currentKey = keys.length ? keys[Math.min(cursor, keys.length - 1)] : undefined;
   const currentRow = currentKey === undefined ? -1 : Number(currentKey.split(':')[0]);
   // Timestamps and links depend only on the transcript, not on the search.
@@ -209,6 +220,7 @@ export function TranscriptTab({ context }: { context: VideoContext }) {
             ts={rows[i]?.ts ?? ''}
             url={rows[i]?.url}
             ranges={matches.get(i)}
+            heard={doubts.get(`${s.startSec}|${s.text}`)}
             current={i === currentRow ? currentKey : undefined}
           />
         ))}

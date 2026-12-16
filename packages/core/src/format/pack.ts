@@ -7,9 +7,10 @@
  *
  * With `maxTokens` it fits the budget (measured by estimateTokens) by
  * degrading in a fixed order, stopping as soon as it fits: drop comments,
- * drop visual notes, link fewer timestamps, shorten descriptions, then cut
- * each transcript in proportion to its length at paragraph boundaries. Every
- * cut leaves a marker saying what was left out and how to get it.
+ * drop visual notes and the list of doubtful lines (the warning stays), link
+ * fewer timestamps, shorten descriptions, then cut each transcript in
+ * proportion to its length at paragraph boundaries. Every cut leaves
+ * a marker saying what was left out and how to get it.
  */
 import { Vid2ContextError } from '../errors.ts';
 import { formatTimestamp } from '../segments.ts';
@@ -19,6 +20,7 @@ import type { FormatOptions, Formatter } from './index.ts';
 import { paragraphLine } from './markdown.ts';
 import {
   commentLines,
+  doubtfulNote,
   escapeMd,
   excerpt,
   groupParagraphs,
@@ -127,6 +129,8 @@ function renderVideo(v: Video, plan: Plan, index: number, opts: FormatOptions): 
   }
 
   out.push('### Transcript');
+  const doubts = doubtfulNote(context, plan.visual);
+  if (doubts) out.push(doubts);
   const keep = plan.keep?.[index] ?? paras.length;
   let section = -1;
   for (let i = 0; i < keep; i++) {

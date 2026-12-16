@@ -9,7 +9,8 @@
  *            The REST LLM and embedding rungs live in providers/llm-free-catalog and providers/embed
  *            (Cloudflare's OpenAI-compatible routes), so they are not duplicated here.
  *
- *   diarize  stt/cloudflare/@cf/deepgram/nova-3 over REST: speaker labels when stt.diarize is set.
+ *   nova-3   @cf/deepgram/nova-3, both ways: speaker labels when stt.diarize is set, and the second
+ *            opinion on short audio (core's cross-check.ts), because it is unrelated to Whisper.
  *            Last among the Cloudflare speech-to-text rungs, so ordinary transcription uses Whisper.
  *
  * Model lists: CLOUDFLARE_STT_MODEL, CLOUDFLARE_DIARIZE_MODEL, CLOUDFLARE_EMBED_MODEL,
@@ -57,7 +58,7 @@ export const BINDING_SERVICE = 'cloudflare-binding';
 export const REST_SERVICE = 'cloudflare';
 
 export const DEFAULT_STT_MODELS = ['@cf/openai/whisper-large-v3-turbo', '@cf/openai/whisper'];
-/** Diarizing speech-to-text (REST only). */
+/** Diarizing speech-to-text. */
 export const DEFAULT_DIARIZE_MODELS = ['@cf/deepgram/nova-3'];
 export const DEFAULT_EMBED_MODEL = '@cf/baai/bge-m3';
 export const DEFAULT_BINDING_MODELS = [
@@ -139,16 +140,15 @@ export function sttRungs(env: Env): SttRung[] {
       transcribe: (audio, opts, ctx) => transcribe(t, model, audio, opts, ctx, `${service} ${model}`),
     };
   };
-  // Deepgram models run over REST only: the binding input for them has not been verified.
-  const bindingModels = models.filter((m) => !isDeepgramModel(m));
   const diarize = list(env.CLOUDFLARE_DIARIZE_MODEL, DEFAULT_DIARIZE_MODELS).filter((m) => !models.includes(m));
   const binding = bindingTransport(env);
   const rest = restTransport(env);
   return [
-    ...bindingModels.map((m, i) =>
-      rung(BINDING_SERVICE, binding, m, 20 + i * 10, ['CLOUDFLARE_AI_BINDING'], bindingEnabled(env)),
-    ),
+    ...models.map((m, i) => rung(BINDING_SERVICE, binding, m, 20 + i * 10, ['CLOUDFLARE_AI_BINDING'], bindingEnabled(env))),
     ...models.map((m, i) => rung(REST_SERVICE, rest, m, 40 + i * 10, REST_REQUIRES, restEnabled(env))),
+    ...diarize.map((m, i) =>
+      rung(BINDING_SERVICE, binding, m, 40 + (models.length + i) * 10 - 5, ['CLOUDFLARE_AI_BINDING'], bindingEnabled(env)),
+    ),
     // After every Whisper rung: nova-3 costs about 8 neurons per audio second, so it runs for
     // ordinary transcription only when the others failed, and first when diarization is required.
     ...diarize.map((m, i) => rung(REST_SERVICE, rest, m, 40 + (models.length + i) * 10, REST_REQUIRES, restEnabled(env))),

@@ -581,7 +581,8 @@ export async function* watchLive(input: string, opts: WatchLiveOptions, deps: Li
           registry,
           source.ref,
           audio,
-          { stt: opts.language ? { language: opts.language } : {}, chain },
+          // No second opinion live: it would double the calls for every few seconds of audio.
+          { stt: { check: false, ...(opts.language ? { language: opts.language } : {}) }, chain },
           { ...ctx, signal: sttSignal },
         );
         retries = 0;

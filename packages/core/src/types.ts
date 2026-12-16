@@ -92,8 +92,33 @@ export interface Transcript {
   /** True when the text was machine-translated from another language. */
   translated?: boolean;
   segments: Segment[];
+  /** A second speech model's reading of the same audio, when one was asked (see cross-check.ts). */
+  check?: TranscriptCheck;
   /** ISO 8601. */
   createdAt: string;
+}
+
+/** A transcript line that a second speech model heard differently. */
+export interface DoubtfulLine {
+  startSec: number;
+  endSec: number;
+  /** The line as it stands in the transcript. */
+  text: string;
+  /** What the second model heard there; empty when it heard nothing. */
+  heard: string;
+}
+
+/**
+ * A speech-to-text transcript compared with a second model of a different
+ * design. A disagreement means the words are doubtful, not that either model is right.
+ */
+export interface TranscriptCheck {
+  /** Rung that gave the second reading. */
+  producer: string;
+  model: string;
+  /** Share of the words (characters in Chinese, Japanese, Korean and Thai) that match, 0..1. */
+  agreement: number;
+  doubtful: DoubtfulLine[];
 }
 
 /**
