@@ -38,8 +38,7 @@ export const REPAIR_SCHEMA: JsonSchema = {
 };
 
 type Scenario =
-  | { kind: 'brief'; videos: number[]; options: BriefOptions }
-  | { kind: 'extract'; videos: number[]; options: ExtractOptions };
+  { kind: 'brief'; videos: number[]; options: BriefOptions } | { kind: 'extract'; videos: number[]; options: ExtractOptions };
 
 export const SCENARIOS = {
   'brief-single': { kind: 'brief', videos: [0, 1, 2, 3], options: { question: QUESTION, template: 'buyer-guide' } },

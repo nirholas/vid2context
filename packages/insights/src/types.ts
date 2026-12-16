@@ -35,12 +35,7 @@ export interface Claim {
 }
 
 export type UnverifiedReason =
-  | 'unknown-video'
-  | 'no-quote'
-  | 'quote-too-short'
-  | 'bad-timestamp'
-  | 'quote-at-other-time'
-  | 'quote-not-found';
+  'unknown-video' | 'no-quote' | 'quote-too-short' | 'bad-timestamp' | 'quote-at-other-time' | 'quote-not-found';
 
 /** A claim that could not be verified. Never shown as cited; listed in the appendix with the reason. */
 export interface UnverifiedClaim {

@@ -47,9 +47,7 @@ export const TELEGRAM_HELP = [
 ].join('\n');
 
 export type TelegramPlan =
-  | { kind: 'ignore' }
-  | { kind: 'help'; message: TgMessage }
-  | { kind: 'video'; message: TgMessage; candidates: string[] };
+  { kind: 'ignore' } | { kind: 'help'; message: TgMessage } | { kind: 'video'; message: TgMessage; candidates: string[] };
 
 /** URLs the user sent: Telegram's own url and text_link entities first, then a text scan. */
 export function telegramUrls(text: string, entities: TgEntity[] = []): string[] {

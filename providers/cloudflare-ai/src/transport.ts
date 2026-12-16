@@ -18,8 +18,7 @@ export interface AiBinding {
 }
 
 export type Transport =
-  | { kind: 'binding'; binding: string }
-  | { kind: 'rest'; accountId: string; token: string; baseUrl: string };
+  { kind: 'binding'; binding: string } | { kind: 'rest'; accountId: string; token: string; baseUrl: string };
 
 export const REST_BASE_URL = 'https://api.cloudflare.com/client/v4';
 

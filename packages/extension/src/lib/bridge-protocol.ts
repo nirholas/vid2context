@@ -44,8 +44,7 @@ export interface BridgeMetadata {
 
 /** The body of a result, without the envelope fields. */
 export type ResultBody =
-  | { ok: true; transcript: BridgeTranscript; metadata?: BridgeMetadata }
-  | { ok: false; error: BridgeError };
+  { ok: true; transcript: BridgeTranscript; metadata?: BridgeMetadata } | { ok: false; error: BridgeError };
 
 export interface TranscriptRequest {
   videoId: string;

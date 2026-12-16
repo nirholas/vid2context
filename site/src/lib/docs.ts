@@ -16,16 +16,7 @@ import { expandTokens } from './tokens.ts';
 import { expandWidgetFencesForTwin, renderWidget, WIDGET_FENCE, widgetFenceIds } from './widgets.ts';
 
 export type Section =
-  | 'start'
-  | 'tutorials'
-  | 'examples'
-  | 'embed'
-  | 'how-to'
-  | 'clients'
-  | 'guides'
-  | 'deploy'
-  | 'compare'
-  | 'contracts';
+  'start' | 'tutorials' | 'examples' | 'embed' | 'how-to' | 'clients' | 'guides' | 'deploy' | 'compare' | 'contracts';
 
 export const SECTIONS: { id: Section; label: string }[] = [
   { id: 'start', label: 'Start here' },

@@ -8,9 +8,7 @@ import { type ApiState, isClientOnly, useOptionalApiStatus } from '../../lib/api
 import { type DownloadStatus, getDownloadStatus } from '../../lib/downloads.ts';
 
 export type DownloadAvailability =
-  | { state: 'checking' }
-  | { state: 'on'; status: DownloadStatus }
-  | { state: 'off'; reason: string; status?: DownloadStatus };
+  { state: 'checking' } | { state: 'on'; status: DownloadStatus } | { state: 'off'; reason: string; status?: DownloadStatus };
 
 const cache = new Map<string, Promise<DownloadStatus>>();
 

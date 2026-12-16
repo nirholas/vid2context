@@ -9,8 +9,7 @@ import type { Json } from './request.ts';
 
 /** `title` and `durationSec` are what the list page shows, when it shows them. */
 export type ListItem =
-  | { type: 'video'; id: string; available: boolean; title?: string; durationSec?: number }
-  | { type: 'playlist'; id: string };
+  { type: 'video'; id: string; available: boolean; title?: string; durationSec?: number } | { type: 'playlist'; id: string };
 
 export interface ListPage {
   items: ListItem[];
