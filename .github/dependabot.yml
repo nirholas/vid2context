@@ -15,3 +15,7 @@ updates:
       # could compile against APIs that Node 22 does not have.
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
+      # 2.x is built for MCP SDK 2 (@modelcontextprotocol/server); this repo
+      # uses SDK 1 (@modelcontextprotocol/sdk). Move both together.
+      - dependency-name: "@modelcontextprotocol/ext-apps"
+        update-types: ["version-update:semver-major"]

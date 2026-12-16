@@ -59,7 +59,8 @@ export const proxyLabel = (url: URL): string => url.host;
 
 function agentFor(url: URL): Dispatcher {
   // A new connection per request, so rotating gateways change the exit IP and a flagged one is not reused.
-  return new ProxyAgent({ uri: url.href, keepAliveTimeout: 1 }).compose(
+  // HTTP/1.1 only: over HTTP/2 the requests would share one connection. proxyTunnel: plain http targets get a tunnel too.
+  return new ProxyAgent({ uri: url.href, keepAliveTimeout: 1, proxyTunnel: true, allowH2: false }).compose(
     (dispatch) => (opts, handler) => dispatch({ ...opts, reset: true }, handler),
   );
 }
@@ -88,7 +89,7 @@ export function youtubeProxyFetch(env: Env, base: typeof fetch = globalThis.fetc
     const dispatcher = agents[next % agents.length] as Dispatcher;
     next++;
     // undici's own fetch, so the dispatcher always matches the fetch implementation
-    // (Node 22 bundles undici 6, while this package depends on undici 7).
+    // (Node 22 bundles undici 6, while this package depends on undici 8).
     const req = input instanceof Request ? input : undefined;
     const url = req ? req.url : input instanceof URL ? input.href : String(input);
     return undiciFetch(url, {
