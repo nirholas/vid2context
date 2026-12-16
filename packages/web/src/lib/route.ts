@@ -16,7 +16,11 @@ export const MODES: { id: TranscriptMode; label: string; hint: string }[] = [
   { id: 'auto', label: 'Auto', hint: 'Captions when they exist, otherwise speech-to-text.' },
   { id: 'captions', label: 'Captions only', hint: 'Never download or transcribe audio.' },
   { id: 'stt', label: 'Speech-to-text', hint: 'Always transcribe the audio, even when captions exist.' },
-  { id: 'video', label: 'Video model', hint: 'A multimodal model watches the video: transcript plus on-screen notes.' },
+  {
+    id: 'video',
+    label: 'Watch it',
+    hint: 'A model watches the video: what is on screen, what happens, how it sounds and feels.',
+  },
 ];
 
 export interface RunParams {

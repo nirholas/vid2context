@@ -10,7 +10,7 @@ import { csv } from './csv.ts';
 import { lrc } from './lrc.ts';
 import { markdown } from './markdown.ts';
 import { pack } from './pack.ts';
-import { cleanText } from './paragraphs.ts';
+import { cleanText, visualHeading } from './paragraphs.ts';
 import { sbv } from './sbv.ts';
 import { alignSecondary } from './secondary.ts';
 import { srt } from './srt.ts';
@@ -19,6 +19,7 @@ import { ttml } from './ttml.ts';
 import { vtt } from './vtt.ts';
 
 export { LINE_CHARS_RANGE, LINES_RANGE, MAX_LINE, MAX_LINES } from './cues.ts';
+export { visualHeading } from './paragraphs.ts';
 export { alignSecondary } from './secondary.ts';
 export { shiftSegments } from './timing.ts';
 
@@ -29,7 +30,7 @@ export interface FormatOptions {
   maxTokens?: number;
   /** Include fetched comments. markdown: off unless true. pack: on unless false. */
   includeComments?: boolean;
-  /** Include on-screen visual notes. markdown: off unless true. pack: on unless false. */
+  /** Include the notes of what was seen and heard (text, markdown, pack). On unless false. */
   includeVisual?: boolean;
   /** Make timestamps links into the video where the platform allows. Default true. */
   linkTimestamps?: boolean;
@@ -76,6 +77,15 @@ export interface Formatter {
   bilingual?: boolean;
 }
 
+/** The notes after a plain transcript. Only a context that was watched has any, so other output is unchanged. */
+function textNotes(context: VideoContext, opts: FormatOptions): string {
+  const notes = opts.includeVisual === false ? [] : [...(context.visual ?? [])].sort((a, b) => a.atSec - b.atSec);
+  if (!notes.length) return '';
+  const long = (context.metadata.durationSec ?? notes.at(-1)?.atSec ?? 0) >= 3600;
+  const lines = notes.map((n) => `[${formatTimestamp(n.atSec, long)}] ${n.kind}: ${n.text.trim()}`);
+  return `\n${visualHeading(context)}:\n${lines.join('\n')}\n`;
+}
+
 const text: Formatter = {
   id: 'text',
   description: 'Plain transcript text. With timestamps, one "[m:ss] line" per caption.',
@@ -87,9 +97,9 @@ const text: Formatter = {
     const all = context.transcript.segments;
     const speakers = all.some((s) => s.speaker);
     if (!opts.secondary && !speakers) {
-      if (!opts.timestamps) return `${segmentsToText(all)}\n`;
+      if (!opts.timestamps) return `${segmentsToText(all)}\n${textNotes(context, opts)}`;
       const long = (context.metadata.durationSec ?? all.at(-1)?.endSec ?? 0) >= 3600;
-      return `${all.map((s) => `[${formatTimestamp(s.startSec, long)}] ${s.text.trim()}`).join('\n')}\n`;
+      return `${all.map((s) => `[${formatTimestamp(s.startSec, long)}] ${s.text.trim()}`).join('\n')}\n${textNotes(context, opts)}`;
     }
     // Speakers or a second language: one entry per caption (or per speaker turn).
     const segs = all.filter((s) => s.text.trim());
@@ -113,7 +123,7 @@ const text: Formatter = {
       } else if (newTurn || !out.length) out.push(`${out.length ? '\n' : ''}${turn}${body}`);
       else out[out.length - 1] += ` ${body}`;
     });
-    return `${out.join('\n')}\n`;
+    return `${out.join('\n')}\n${textNotes(context, opts)}`;
   },
 };
 

@@ -36,7 +36,7 @@ import { terminateTesseract } from '../tesseract.ts';
 import { downloadVideo } from './download.ts';
 import { resolveSampleOptions, type SampleOptions, sampleFrames } from './sample.ts';
 
-export { commonArgs, downloadArgs, downloadVideo, VIDEO_FORMAT } from './download.ts';
+export { commonArgs, downloadArgs, downloadVideo, VIDEO_FORMAT, WATCH_FORMAT } from './download.ts';
 export {
   framesFromThumbs,
   parseDuration,
@@ -48,6 +48,7 @@ export {
   samplingArgs,
   selectExpression,
 } from './sample.ts';
+export { clipArgs, openVideo, readFramesWith } from './video-file.ts';
 
 export interface ExtractVisualOptions extends SampleOptions {
   /** Most frames sent to rungs. Default 40. */
@@ -60,6 +61,8 @@ export interface ExtractVisualOptions extends SampleOptions {
   rungs?: VisualRung[];
   /** Longest wait for a rate-limited rung when no other rung can read a frame. Default 120 s; 0 skips the frame instead. */
   maxWaitSec?: number;
+  /** Longest wait for rate limits over the whole video. A frame that would need more is skipped. Default: no limit. */
+  maxTotalWaitSec?: number;
 }
 
 export interface VisualFrameInfo {
@@ -177,6 +180,7 @@ export async function extractVisualNotes(input: string, opts: ExtractVisualOptio
       }
     };
     let lastError: unknown;
+    let waitLeftMs = opts.maxTotalWaitSec === undefined ? Number.POSITIVE_INFINITY : opts.maxTotalWaitSec * 1000;
     for (const [i, d] of chosen.entries()) {
       const file = sampled.files[d.best.index];
       if (!file) continue;
@@ -194,23 +198,24 @@ export async function extractVisualNotes(input: string, opts: ExtractVisualOptio
           attempts.push(...tried);
           lastError = err;
           if (ctx.signal?.aborted) throw err;
-          if (attempt >= MAX_RETRIES_PER_FRAME || maxWaitMs === 0 || !onlyRateLimited(tried)) {
+          const wake = nextWakeMs(
+            restingUntil,
+            rankRungs(rungs, chain, ctx.env).map((r) => r.id),
+          );
+          const waitMs = Math.min(maxWaitMs, (wake ?? UNKNOWN_COOLDOWN_MS) + WAKE_MARGIN_MS);
+          if (attempt >= MAX_RETRIES_PER_FRAME || maxWaitMs === 0 || waitMs > waitLeftMs || !onlyRateLimited(tried)) {
             ctx.log.warn('no visual rung could read a frame', {
               atSec: d.atSec,
               error: err instanceof Error ? err.message : String(err),
             });
             break;
           }
-          const wake = nextWakeMs(
-            restingUntil,
-            rankRungs(rungs, chain, ctx.env).map((r) => r.id),
-          );
-          const waitMs = Math.min(maxWaitMs, (wake ?? UNKNOWN_COOLDOWN_MS) + WAKE_MARGIN_MS);
           ctx.log.info('every visual rung is rate-limited; waiting for the next slot', {
             atSec: d.atSec,
             waitSec: Math.ceil(waitMs / 1000),
           });
           await sleep(waitMs, ctx.signal);
+          waitLeftMs -= waitMs;
         }
       }
       frames.push(info);

@@ -4,7 +4,7 @@
  * them, "Copy for agents", and tabs for the transcript and everything else.
  * Loaded on demand, so the formatters and zip code stay out of the initial JS.
  */
-import { agentPrompt, type Bundle, estimateTokens, type VideoContext } from '@vid2context/core';
+import { agentPrompt, type Bundle, estimateTokens, type VideoContext, visualHeading } from '@vid2context/core';
 import { Bot, Captions, Clock, FileArchive, MessageSquare, RefreshCw } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { resultBundle, type ViewFile, viewFiles } from '../../lib/bundle.ts';
@@ -193,7 +193,7 @@ export function ResultView({ context, params, cachedAt, onRefresh, onBundle, not
             },
             {
               id: 'visual',
-              label: 'On screen',
+              label: visualHeading(context),
               badge: context.visual?.length || undefined,
               render: () => <VisualTab context={context} params={params} />,
             },

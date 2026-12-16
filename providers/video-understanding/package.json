@@ -1,0 +1,21 @@
+{
+  "name": "@vid2context/provider-video-understanding",
+  "version": "0.1.0",
+  "description": "Models that watch the video itself for vid2context: Gemini (free tier, YouTube links directly), free OpenRouter and NVIDIA video models, and any OpenAI-compatible server that takes video. Notes what is seen, heard and felt.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "vid2context": {
+    "runtimes": [
+      "node",
+      "workers",
+      "browser"
+    ]
+  },
+  "dependencies": {
+    "@vid2context/core": "*",
+    "@vid2context/provider-llm-openrouter": "*"
+  }
+}

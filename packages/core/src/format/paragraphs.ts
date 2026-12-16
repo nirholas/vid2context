@@ -202,6 +202,11 @@ export function commentLines(comments: VideoContext['comments'], depth = 0): str
   return out;
 }
 
+/** "Seen and heard" once the notes include sound or mood, "On screen" while they only describe the picture. */
+export function visualHeading(context: Pick<VideoContext, 'visual'>): string {
+  return context.visual?.some((v) => v.kind === 'sound' || v.kind === 'mood') ? 'Seen and heard' : 'On screen';
+}
+
 /** `- [m:ss](link) slide: text`, sorted by time. */
 export function visualLines(context: VideoContext, link: boolean): string[] {
   const hours = usesHours(context);

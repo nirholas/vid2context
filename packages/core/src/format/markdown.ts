@@ -16,6 +16,7 @@ import {
   quote,
   stamp,
   usesHours,
+  visualHeading,
   visualLines,
 } from './paragraphs.ts';
 
@@ -55,7 +56,8 @@ export function renderMarkdown(context: VideoContext, opts: FormatOptions): stri
   }
   if (!paras.length) blocks.push('## Transcript\n\n_The transcript is empty._');
 
-  if (opts.includeVisual && context.visual?.length) blocks.push(`## On screen\n\n${visualLines(context, link).join('\n')}`);
+  if (opts.includeVisual !== false && context.visual?.length)
+    blocks.push(`## ${visualHeading(context)}\n\n${visualLines(context, link).join('\n')}`);
   if (opts.includeComments && context.comments?.length)
     blocks.push(`## Comments\n\n${commentLines(context.comments).join('\n')}`);
 

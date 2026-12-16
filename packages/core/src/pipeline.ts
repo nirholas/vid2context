@@ -7,7 +7,8 @@
  *   auto      captions (creator, then auto, then translated) -> audio + speech-to-text rung chain
  *   captions  captions only, never download audio
  *   stt       skip captions, always transcribe the audio
- *   video     a multimodal video rung reads the whole video (transcript + on-screen notes)
+ *   video     captions, plus a stage that watches the video and notes what is seen, heard and felt (watch.ts).
+ *             Without captions the model's own transcript is used, then speech-to-text.
  */
 import type { AudioSplitter } from './audio-split.ts';
 import { attemptsOf, runChain } from './chain.ts';
@@ -31,6 +32,7 @@ import { enforceInputPolicy } from './security/input.ts';
 import type { Storage } from './storage.ts';
 import { tracedStage } from './telemetry/instrument.ts';
 import type { Attempt, AudioInput, Ctx, Transcript, VideoContext, VideoMetadata, VideoRef } from './types.ts';
+import { watchVideo } from './watch.ts';
 
 export type TranscriptMode = 'auto' | 'captions' | 'stt' | 'video';
 
@@ -70,7 +72,7 @@ function cacheUsable(cached: VideoContext, opts: GetContextOptions): boolean {
   if (opts.language && !cached.transcript.language.toLowerCase().startsWith(opts.language.toLowerCase())) return false;
   const origin = cached.transcript.origin;
   if (opts.mode === 'stt' && origin !== 'stt') return false;
-  if (opts.mode === 'video' && origin !== 'video-model') return false;
+  if (opts.mode === 'video' && !cached.visual?.length) return false;
   if (opts.mode === 'captions' && (origin === 'stt' || origin === 'video-model')) return false;
   if (opts.allowAuto === false && origin === 'auto-captions') return false;
   if (opts.allowTranslated === false && cached.transcript.translated) return false;
@@ -418,29 +420,34 @@ async function buildVideoContext(registry: Registry, input: string, opts: GetCon
   let transcript: Transcript | null = null;
   let visual: VideoContext['visual'];
 
-  if (mode === 'video') {
-    opts.onProgress?.({ stage: 'video' });
-    const rungs = registry.videoRungs(ctx.env).filter((r) => r.supports(ref));
-    try {
-      const run = () =>
-        runChain('video', rungs, (r) => r.understand(ref, { language: opts.language }, ctx), opts.chain ?? {}, ctx);
-      const res = await (tel ? tracedStage(tel, 'video', ref, run) : run());
-      attempts.push(...res.attempts);
-      transcript = res.value.transcript ?? null;
-      visual = res.value.visual;
-    } catch (err) {
-      attempts.push(...attemptsOf(err));
-    }
-  }
-
-  if (!transcript && (mode === 'auto' || mode === 'captions')) {
+  if (mode !== 'stt') {
     opts.onProgress?.({ stage: 'captions' });
     transcript = await (tel
       ? tracedStage(tel, 'captions', ref, () => fetchCaptions(registry, ref, opts, ctx, attempts, seen))
       : fetchCaptions(registry, ref, opts, ctx, attempts, seen));
   }
 
-  if (!transcript && (mode === 'auto' || mode === 'stt')) {
+  if (mode === 'video') {
+    opts.onProgress?.({ stage: 'video' });
+    const run = () =>
+      watchVideo(
+        { rungs: registry.videoRungs(ctx.env), openVideo: registry.openVideo },
+        ref,
+        { language: opts.language, transcript: !transcript, metadata, chain: opts.chain },
+        ctx,
+      );
+    try {
+      const res = await (tel ? tracedStage(tel, 'video', ref, run) : run());
+      attempts.push(...res.attempts);
+      visual = res.notes;
+      transcript ??= res.transcript ?? null;
+    } catch (err) {
+      // Watching was the point of this mode: say that it failed rather than pass off a plain transcript as the result.
+      throw Object.assign(err as object, { attempts: [...attempts, ...attemptsOf(err)] });
+    }
+  }
+
+  if (!transcript && mode !== 'captions') {
     opts.onProgress?.({ stage: 'audio' });
     const audio = await (tel
       ? tracedStage(tel, 'audio', ref, () => fetchAudio(registry, source, ref, ctx, attempts))
@@ -457,6 +464,18 @@ async function buildVideoContext(registry: Registry, input: string, opts: GetCon
         attempts.push(...attemptsOf(err));
       }
     }
+  }
+
+  // A silent clip (a GIF, a screen recording) has nothing to transcribe, but it was watched: the notes are the context.
+  if (!transcript && visual?.length) {
+    transcript = {
+      ref,
+      language: opts.language ?? metadata.language ?? 'und',
+      origin: 'video-model',
+      producer: visual[0]?.producer ?? 'video',
+      segments: [],
+      createdAt: now(),
+    };
   }
 
   // Every rung had its turn; a block is the most useful thing to report, because its hint says how to get past it.

@@ -146,6 +146,22 @@ export const KEY_OFFERS = {
       signupUrl: 'https://aistudio.google.com/apikey',
     },
   ],
+  video: [
+    {
+      name: 'GEMINI_API_KEY',
+      service: 'Google AI Studio',
+      unlocks: 'Gemini, which watches and listens to YouTube videos by link',
+      free: 'free tier, up to 8 hours of YouTube video a day',
+      signupUrl: 'https://aistudio.google.com/apikey',
+    },
+    {
+      name: 'OPENROUTER_API_KEY',
+      service: 'OpenRouter',
+      unlocks: 'free open models that watch video (the Node version, with ffmpeg)',
+      free: 'free models',
+      signupUrl: 'https://openrouter.ai/keys',
+    },
+  ],
 } as const satisfies Record<string, readonly KeyOffer[]>;
 
 /** Key offers for a failed stage. */
@@ -157,6 +173,7 @@ export function keyOffersForStage(stage: ErrorStage | undefined): readonly KeyOf
     case 'llm':
       return KEY_OFFERS.llm;
     case 'video':
+      return KEY_OFFERS.video;
     case 'visual':
     case 'embed':
       return KEY_OFFERS.gemini;

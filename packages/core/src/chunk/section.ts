@@ -101,5 +101,6 @@ export function getSection(context: VideoContext, sel: SectionSelector): VideoCo
     ...context,
     metadata: { ...context.metadata, chapters, extra: { ...context.metadata.extra, section } },
     transcript: { ...context.transcript, segments: kept },
+    ...(context.visual ? { visual: context.visual.filter((v) => v.atSec >= section.fromSec && v.atSec < section.toSec) } : {}),
   };
 }

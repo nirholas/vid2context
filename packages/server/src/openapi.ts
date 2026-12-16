@@ -160,7 +160,7 @@ export const SCHEMAS: Record<string, Schema> = {
   VisualNote: obj(
     {
       atSec: num(),
-      kind: { type: 'string', enum: ['ocr', 'description', 'slide', 'code', 'chart'] },
+      kind: { type: 'string', enum: ['ocr', 'description', 'slide', 'code', 'chart', 'action', 'sound', 'mood'] },
       text: str(),
       producer: str(),
     },

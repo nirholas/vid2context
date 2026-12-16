@@ -1,6 +1,6 @@
 /**
- * Download a low-resolution, video-only copy of a URL with yt-dlp (Node only),
- * for frame sampling. The binary comes from prompt 11's provider
+ * Download a low-resolution copy of a URL with yt-dlp (Node only): video only
+ * for frame sampling, or with sound for watching. The binary comes from prompt 11's provider
  * (`ensureYtDlp`: YTDLP_PATH, then PATH, then its managed, checksum-verified
  * copy). No shell; the URL is validated and passed after `--`.
  */
@@ -11,6 +11,8 @@ import { ensureYtDlp, errorFromStderr, safeUrl } from '@vid2context/provider-ytd
 
 /** 480p or lower is plenty for reading slides and keeps downloads small; fall back to the smallest stream. */
 export const VIDEO_FORMAT = 'bv*[height<=480]/b[height<=480]/wv*/w';
+/** The same with sound, for models that listen. */
+export const WATCH_FORMAT = 'b[height<=480]/bv*[height<=480]+ba/b[height<=720]/bv*+ba/b/bv*';
 
 const DEFAULT_TIMEOUT_SEC = 30 * 60;
 
@@ -30,13 +32,13 @@ export function commonArgs(bin: Pick<YtDlp, 'jsRuntime' | 'ffmpeg'>, env: Record
   return args;
 }
 
-export function downloadArgs(url: string, outDir: string, common: string[]): string[] {
+export function downloadArgs(url: string, outDir: string, common: string[], format: string = VIDEO_FORMAT): string[] {
   return [
     ...common,
     '--no-playlist',
     '--no-warnings',
     '-f',
-    VIDEO_FORMAT,
+    format,
     '-o',
     join(outDir, 'video.%(ext)s'),
     '--print',
@@ -47,7 +49,7 @@ export function downloadArgs(url: string, outDir: string, common: string[]): str
 }
 
 /** Download `url` into `outDir` and return the file path. */
-export async function downloadVideo(url: string, outDir: string, ctx: Ctx): Promise<string> {
+export async function downloadVideo(url: string, outDir: string, ctx: Ctx, format: string = VIDEO_FORMAT): Promise<string> {
   let bin: YtDlp;
   try {
     bin = await ensureYtDlp(ctx);
@@ -67,7 +69,7 @@ export async function downloadVideo(url: string, outDir: string, ctx: Ctx): Prom
   const label = 'yt-dlp video download';
   let stdout: Uint8Array;
   try {
-    ({ stdout } = await runProcess(bin.path, downloadArgs(url, outDir, commonArgs(bin, ctx.env)), {
+    ({ stdout } = await runProcess(bin.path, downloadArgs(url, outDir, commonArgs(bin, ctx.env), format), {
       label,
       signal: ctx.signal,
       timeoutMs,

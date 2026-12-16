@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
+import type { VideoOpener } from '@vid2context/core';
 import { type Ctx, createContext, type Env, Registry } from '@vid2context/core';
 import { splitOnSilence } from '@vid2context/ffmpeg';
 import { providerPackages, providers } from './generated/node.ts';
@@ -12,9 +13,16 @@ export { providerPackages, providers };
  * Registry of every provider package that supports the node runtime, with the
  * ffmpeg splitter for long audio in containers the built-in splitters cannot
  * cut (X's m4a, opus, webm). It is used only when ffmpeg and ffprobe are found.
+ * `openVideo` lets video mode download a video, cut clips and read frames.
  */
 export function createRegistry(): Registry {
-  return new Registry(providers, 'node', { splitters: [splitOnSilence] });
+  // Loaded on first use: most runs never watch a video.
+  const openVideo: VideoOpener = async (ref, ctx) => {
+    const frames = await import('@vid2context/provider-visual-frames/node');
+    return frames.openVideo(ref, ctx, (env) => registry.visualRungs(env));
+  };
+  const registry = new Registry(providers, 'node', { splitters: [splitOnSilence], openVideo });
+  return registry;
 }
 
 /**
