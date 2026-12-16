@@ -1,0 +1,18 @@
+{
+  "error": {
+    "code": 400,
+    "message": "Invalid JSON payload received. Unknown name \"fileDatum\" at 'contents[0].parts[0]': Cannot find field.",
+    "status": "INVALID_ARGUMENT",
+    "details": [
+      {
+        "@type": "type.googleapis.com/google.rpc.BadRequest",
+        "fieldViolations": [
+          {
+            "field": "contents[0].parts[0]",
+            "description": "Invalid JSON payload received. Unknown name \"fileDatum\" at 'contents[0].parts[0]': Cannot find field."
+          }
+        ]
+      }
+    ]
+  }
+}

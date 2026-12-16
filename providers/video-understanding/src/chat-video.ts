@@ -5,7 +5,9 @@
  *
  *   openrouter  free    OPENROUTER_API_KEY: the best free video models in the live catalog, or OPENROUTER_VIDEO_MODEL
  *   nvidia      free    NVIDIA_API_KEY: Nemotron 3 Nano Omni, which also hears
- *   custom      either  VIDEO_BASE_URL + VIDEO_MODEL: your own server (vLLM, SGLang) or any hosted API of this shape
+ *   custom      either  VIDEO_BASE_URL + VIDEO_MODEL: your own server (vLLM, SGLang, llama.cpp) or any hosted API of this shape
+ *
+ * llama.cpp's server names the part `input_video` instead; VIDEO_SERVER=llama.cpp selects that.
  */
 import {
   type Ctx,
@@ -22,7 +24,7 @@ import {
 import { ATTRIBUTION_HEADERS, OPENROUTER_BASE, type OpenRouterModel, scoreModel } from '@vid2context/provider-llm-openrouter';
 import { toBase64 } from './base64.ts';
 import { readAnswer } from './parse.ts';
-import { watchPrompt } from './prompt.ts';
+import { watchPrompt, watchSchema } from './prompt.ts';
 import { watchPieces } from './windows.ts';
 
 /** NVIDIA documents two minutes as the longest video its omni model takes; the open models are trained on similar lengths. */
@@ -48,16 +50,21 @@ interface Target {
   key?: string;
   headers?: Record<string, string>;
   sound: Sound;
+  /** llama.cpp's server: an `input_video` part, and answers held to the JSON schema, which small models need. */
+  llamaCpp?: boolean;
 }
 
 export function buildChatBody(
-  t: Pick<Target, 'model' | 'sound'>,
+  t: Pick<Target, 'model' | 'sound' | 'llamaCpp'>,
   clip: VideoClip,
   opts: { language?: string; focus?: string; transcript?: boolean },
 ): { body: Record<string, unknown>; hears: boolean } {
   const hears = t.sound !== 'none' && Boolean(clip.audio);
+  const video = toBase64(clip.video);
   const content: Record<string, unknown>[] = [
-    { type: 'video_url', video_url: { url: `data:video/mp4;base64,${toBase64(clip.video)}` } },
+    t.llamaCpp
+      ? { type: 'input_video', input_video: { data: video } }
+      : { type: 'video_url', video_url: { url: `data:video/mp4;base64,${video}` } },
   ];
   if (hears && t.sound === 'audio-part' && clip.audio) {
     content.push({ type: 'input_audio', input_audio: { data: toBase64(clip.audio), format: 'mp3' } });
@@ -70,6 +77,14 @@ export function buildChatBody(
       messages: [{ role: 'user', content }],
       max_tokens: 16_000,
       temperature: 0.2,
+      ...(t.llamaCpp
+        ? {
+            response_format: {
+              type: 'json_schema',
+              json_schema: { name: 'watched', schema: watchSchema({ hears, transcript: opts.transcript }) },
+            },
+          }
+        : {}),
       ...(hears && t.sound === 'in-video' ? { mm_processor_kwargs: { use_audio_in_video: true } } : {}),
     },
   };
@@ -315,6 +330,8 @@ function customLanes(env: Env): Lane[] {
   const models = list(env.VIDEO_MODEL);
   const local = !base || isPrivateBase(base);
   const hears = env.VIDEO_HEARS_AUDIO === '1';
+  const llamaCpp = env.VIDEO_SERVER?.trim().toLowerCase() === 'llama.cpp';
+  const sound: Sound = !hears ? 'none' : llamaCpp ? 'audio-part' : 'in-video';
   return (models.length > 0 ? models : ['your-model']).map(
     (model, i): Lane => ({
       service: 'custom',
@@ -330,7 +347,8 @@ function customLanes(env: Env): Lane[] {
           url: `${base}/chat/completions`,
           model,
           key: env.VIDEO_API_KEY?.trim() || undefined,
-          sound: hears ? 'in-video' : 'none',
+          sound,
+          llamaCpp,
         },
       ],
     }),

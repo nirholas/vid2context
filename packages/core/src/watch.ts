@@ -121,6 +121,10 @@ export async function watchVideo(
         const res = await file.readFrames({ chain: opts.chain });
         attempts.push(...summarizeFrameAttempts(res.attempts));
         if (res.notes.length > 0) return { notes: res.notes, attempts };
+        failure = new Vid2ContextError(
+          'upstream',
+          'The frames have no readable text, and no vision model was available to describe them.',
+        );
         attempts.push({ id: 'frames', stage: 'visual', outcome: 'empty', detail: 'Nothing readable in the sampled frames.' });
       } catch (err) {
         if (ctx.signal?.aborted) throw err;
