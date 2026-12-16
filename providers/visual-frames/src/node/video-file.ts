@@ -22,15 +22,16 @@ import {
   type VisualRung,
 } from '@vid2context/core';
 import { dataHome, extractAudio, locateFfmpeg, probe, runProcess } from '@vid2context/ffmpeg';
-import { downloadVideo, WATCH_FORMAT } from './download.ts';
+import { downloadVideo, WATCH_FORMAT, WATCH_FORMAT_RETRY } from './download.ts';
 import { type ExtractVisualOptions, type ExtractVisualResult, extractVisualNotes } from './index.ts';
 
 /** Enough for models, which look at one or two frames a second. */
 const CLIP_FPS = 2;
 /** Keyless vision answers about twice a minute, so it describes a few frames and local OCR reads the rest. */
 const KEYLESS_FRAMES = 5;
-/** Waiting for its rate limit may not hold up the whole result for longer than this. */
-const KEYLESS_WAIT_SEC = 90;
+const KEYLESS_ANSWER_MS = 45_000;
+/** It may not hold up the whole result for longer than this, plus the answer it is on. */
+const KEYLESS_BUDGET_SEC = 90;
 
 /** ffmpeg arguments for one clip: small H.264 with speech-quality sound, capped so five minutes stay near 13 MB. */
 export function clipArgs(input: string, out: string, startSec: number, lengthSec: number): string[] {
@@ -47,6 +48,17 @@ export function clipArgs(input: string, out: string, startSec: number, lengthSec
 function sourceOf(ref: VideoRef): string {
   const url = ref.url ?? ref.input;
   return /^file:/i.test(url) ? fileURLToPath(url) : url;
+}
+
+async function fetchVideo(url: string, dir: string, ctx: Ctx): Promise<string> {
+  try {
+    return await downloadVideo(url, dir, ctx, WATCH_FORMAT);
+  } catch (err) {
+    // Only a refused or broken download is worth a second try, not a missing video or a missing yt-dlp.
+    if (ctx.signal?.aborted || !(err instanceof Vid2ContextError) || !['upstream', 'blocked'].includes(err.code)) throw err;
+    ctx.log.warn('video download failed, trying another stream', { error: err.message });
+    return downloadVideo(url, dir, ctx, WATCH_FORMAT_RETRY);
+  }
 }
 
 export type FrameReader = (opts: ExtractVisualOptions) => Promise<ExtractVisualResult>;
@@ -87,7 +99,7 @@ export async function readFramesWith(
     await run(ocr);
     await run(
       vision.filter((r) => r.tier === 'keyless'),
-      { maxFrames: KEYLESS_FRAMES, maxTotalWaitSec: KEYLESS_WAIT_SEC },
+      { maxFrames: KEYLESS_FRAMES, budgetSec: KEYLESS_BUDGET_SEC, chain: { ...chain, rungTimeoutMs: KEYLESS_ANSWER_MS } },
     );
   }
   if (notes.length === 0 && failure) throw Object.assign(failure as object, { attempts });
@@ -102,7 +114,7 @@ export async function openVideo(ref: VideoRef, ctx: Ctx, visualRungs: (env: Ctx[
     // Fetches the managed build when none is installed; everything below needs it.
     const { ffmpeg } = await locateFfmpeg(ctx, { download: true });
     const source = sourceOf(ref);
-    const path = /^https?:\/\//i.test(source) ? await downloadVideo(source, tmp, ctx, WATCH_FORMAT) : source;
+    const path = /^https?:\/\//i.test(source) ? await fetchVideo(source, tmp, ctx) : source;
     const info = await probe(path, ctx);
     const durationSec = info.durationSec ?? 0;
     if (!info.streams.some((s) => s.type === 'video' && !s.isAttachedPic) || durationSec <= 0) {
@@ -111,6 +123,7 @@ export async function openVideo(ref: VideoRef, ctx: Ctx, visualRungs: (env: Ctx[
       });
     }
     const hasAudio = info.streams.some((s) => s.type === 'audio');
+    const shared = { dir: join(tmp, 'frames') };
     const made = new Map<string, Promise<VideoClip>>();
 
     const cut = async (startSec: number, endSec: number): Promise<VideoClip> => {
@@ -146,7 +159,7 @@ export async function openVideo(ref: VideoRef, ctx: Ctx, visualRungs: (env: Ctx[
         }
       },
       readFrames: ({ chain }) =>
-        readFramesWith((opts) => extractVisualNotes(path, opts, ctx), visualRungs(ctx.env), chain ?? {}, ctx),
+        readFramesWith((opts) => extractVisualNotes(path, { ...opts, shared }, ctx), visualRungs(ctx.env), chain ?? {}, ctx),
     };
   } catch (err) {
     await close();

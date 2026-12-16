@@ -50,7 +50,7 @@ The map lives in `STATUS_BY_CODE` in `packages/server/src/errors.ts` (re-exporte
 | Name | Meaning |
 |---|---|
 | `url` | Any input a source understands: a video URL, a YouTube id, a playlist, channel or feed URL where a route expands lists, `upload:<sha256>` from `POST /uploads`, or a local path (Node only, refused when `VID2CONTEXT_PUBLIC=1`). URL-encode it. |
-| `mode` | `auto` (default), `captions`, `stt`, `video`. |
+| `mode` | `auto` (default), `captions`, `stt`, `video` (also watch the video; notes in `visual`). |
 | `lang` | Preferred transcript language, BCP-47 (`en`, `de`, `pt-BR`). |
 | `format` | A formatter id from the core `formatters` map. Never hard-code the list; `GET /api/v1/health` returns it. |
 | `timestamps` | `1`, `true` or `yes` to prefix lines with timestamps where the format allows. |

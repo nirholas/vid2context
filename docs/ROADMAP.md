@@ -71,7 +71,7 @@ Shared surfaces have a single owner: only item 46 edits `packages/server` and on
 
 | # | Item | Directory |
 |---|---|---|
-| 30 | Gemini video understanding mode: direct YouTube URL input, visual notes | `providers/video-gemini` |
+| 30 | Models that watch the video: Gemini with direct YouTube links, OpenRouter, NVIDIA, your own server (built 2026-12-16, not yet run with a key; Gemini speech-to-text still open) | `providers/video-understanding` |
 | 31 | On-screen text and slides: scene detection, tesseract.js, vision LLM | `providers/visual-frames` |
 | 32 | Collection briefs with citations: map-reduce, consensus and disagreement | `packages/insights` |
 | 33 | Schema extraction templates: buyer guide, tutorial steps, comparison, custom JSON Schema | `packages/extract` |

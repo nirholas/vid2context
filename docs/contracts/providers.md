@@ -93,8 +93,10 @@ Capability vocabulary (add new words here when you need them):
 |---|---|
 | llm | `json` (json_object), `json-schema` (strict structured output), `tools`, `vision`, `stream` |
 | stt | `segments`, `words`, `language-detect`, `prompt`, `diarization`, `translate` |
-| video | `visual-notes`, `transcript` |
+| video | `visual-notes`, `transcript`, `audio` (the model hears the video) |
 | visual | `ocr`, `describe` |
+
+A video rung whose model takes a file calls `opts.openMedia()` for it (Node only; absent elsewhere, and `supports(ref, { media })` says which) and reads `clips()`. The pipeline opens the video at most once and closes it. `understand` must throw rather than return no notes, and lists any part it did not cover in `warnings`.
 
 Kind-specific members: `SttRung.maxBytes` (largest upload; the pipeline skips rungs whose limit is below the audio size), `LlmRung.contextTokens` (usable window on that tier), `EmbedRung.dimensions`.
 

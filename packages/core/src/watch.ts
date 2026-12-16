@@ -140,6 +140,18 @@ export async function watchVideo(
         failure = err;
       }
     }
+    // A key someone just added and got wrong explains the failure better than whatever was tried after it.
+    const rejected = attempts.find((a) => a.stage === 'video' && a.reason?.startsWith('auth'));
+    if (rejected) {
+      throw Object.assign(
+        new Vid2ContextError('auth', `The key for ${rejected.id} was rejected. ${rejected.detail ?? ''}`.trim(), {
+          stage: 'video',
+          hint: 'Check that the key is complete, active and allowed to use this model, or remove it.',
+          cause: failure,
+        }),
+        { attempts },
+      );
+    }
     const tried = attempts.some((a) => a.outcome === 'error');
     throw Object.assign(
       new Vid2ContextError(

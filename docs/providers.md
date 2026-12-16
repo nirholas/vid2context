@@ -193,6 +193,19 @@ Workers AI gives every Cloudflare account 10,000 neurons per day free, on the Fr
 - Errors: the daily allocation running out (code 3036) is `rate-limited` until 00:00 UTC; unknown or retired models are `not-found`; a rejected token is `auth`.
 - Upload size: no published limit for the speech-to-text models, so no `maxBytes` is set; a request that is too large fails with `too-large` (code 3006) and the next rung is tried.
 
+## Models that watch the video (`video-understanding`)
+
+Used by `--mode video`. They note what is seen, heard and felt, each with its time. How to choose one, limits and privacy: [guides/watching-videos.md](guides/watching-videos.md). None has answered successfully in a test yet (no key, 2026-12-16).
+
+| Rung id | Tier | Enabled by | Notes |
+|---|---|---|---|
+| `video/gemini/<model>` | free | `GEMINI_API_KEY` (+ `GEMINI_FALLBACK_KEYS`) | `GEMINI_VIDEO_MODEL` (default `gemini-4-hydrogen,gemini-3.8-flash,gemini-3.5-flash-lite`). YouTube links go to Google as links, on every runtime; other videos are sent as clips (Node). Sees and hears. `GEMINI_VIDEO_RESOLUTION` is `low`, `medium` or `high` |
+| `video/openrouter/free-auto` | free | `OPENROUTER_API_KEY` (+ `OPENROUTER_FALLBACK_KEYS`) | the best free video models in the live catalog, those that hear first. `OPENROUTER_VIDEO_MODEL` replaces it with your own list (paid unless the id ends in `:free`). Node |
+| `video/nvidia/<model>` | free | `NVIDIA_API_KEY` (+ `NVIDIA_FALLBACK_KEYS`) | `NVIDIA_VIDEO_MODEL` (default `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning`, sees and hears). Node |
+| `video/custom/<model>` | local or paid | `VIDEO_BASE_URL` + `VIDEO_MODEL` | any OpenAI-compatible server that takes `video_url`. `VIDEO_API_KEY`, `VIDEO_HEARS_AUDIO=1`, `VIDEO_SERVER=llama.cpp`. Local when the address is this machine or a private network. Node |
+
+`VIDEO_MAX_CLIPS` (default 15) caps the 2-minute clips sent per video by all but Gemini. When none of these can run, the frame readers below do.
+
 ## On-screen text and slides (`visual-frames`)
 
 Reads what a transcript misses: slide text, code, charts. `extractVisualNotes` in `@vid2context/provider-visual-frames/node` samples frames with ffmpeg, drops near-duplicates and sends each distinct frame through these rungs, free first, at most `maxFrames` (default 40) per video. See [guides/visual-notes.md](guides/visual-notes.md).
@@ -202,6 +215,10 @@ Reads what a transcript misses: slide text, code, charts. `extractVisualNotes` i
 | `visual/ollama/<model>` | local | `OLLAMA_VISION_MODEL` (`qwen2.5vl`, `llava`, ...; comma-separated for several rungs; `OLLAMA_BASE_URL`) | runs before tesseract when set. Image as a data URL through Ollama's OpenAI-compatible endpoint, JSON mode. Nothing leaves the machine. **Unverified live** (no Ollama on the build machine) |
 | `visual/tesseract/<langs>` | local | on by default in Node and the browser (`TESSERACT_ENABLED=0` turns it off; never on Workers) | tesseract.js (WebAssembly), nothing leaves the machine. `TESSERACT_LANGS` (default `eng`, `+`-joined such as `ces+eng`); English data ships with the package, other languages download once to `.vid2context/models/tesseract`. `TESSERACT_LANG_PATH` (your own traineddata directory or URL), `TESSERACT_MIN_CONFIDENCE` (per line, default 60). Returns `ocr` notes. Verified live 2026-11-14, about 0.4 to 2 s per frame on a CPU VM |
 | `visual/gemini/<model>` | free | `GEMINI_API_KEY` (+ `GEMINI_FALLBACK_KEYS`) | `GEMINI_VISION_MODEL` (default `gemini-2.5-flash-lite`). Requests spaced `GEMINI_VISION_INTERVAL_SEC` apart (default 4). Frames go to Google. **Unverified live** (no key) |
+| `visual/openrouter/<model>` | free | `OPENROUTER_API_KEY` + `OPENROUTER_VISION_MODEL` | no default, because free ids are retired without notice. **Unverified live** (no key) |
+| `visual/openai/<model>` | paid | `OPENAI_API_KEY` | `OPENAI_VISION_MODEL` (default `gpt-6-luna`). **Unverified live** (no key) |
+| `visual/anthropic/<model>` | paid | `ANTHROPIC_API_KEY` | `ANTHROPIC_VISION_MODEL` (default `claude-haiku-5-5`). **Unverified live** (no key) |
+| `visual/xai/<model>` | paid | `XAI_API_KEY` | `XAI_VISION_MODEL` (default `grok-4.7`). **Unverified live** (no key) |
 | `visual/ovh/Qwen2.5-VL-72B-Instruct` | keyless | none | `OVH_VISION_MODEL` to override. 2 requests per minute per model per IP (`x-ratelimit-limit-minute: 2`, `Retry-After` on 429, 2026-11-14), so requests are spaced `OVH_VISION_INTERVAL_SEC` apart (default 30) and the chain moves on meanwhile. Accepts JPEG data URLs and `json_object`; verified live 2026-11-14, 2 to 33 s per frame |
 
 - Frame sampling (Node only) needs ffmpeg (`FFMPEG_PATH`) and, for URLs, yt-dlp (`YTDLP_PATH` or the managed copy from `providers/ytdlp`).
@@ -456,4 +473,3 @@ Batches (playlists, channels, URL lists) take at most `VID2CONTEXT_MAX_PLAYLIST_
 | Kind | Provider | Tier | Enabled by | Known limits |
 |---|---|---|---|---|
 | stt | Gemini audio, Deepgram direct API, AssemblyAI | free (sign-up credits) | `GEMINI_API_KEY`, `DEEPGRAM_API_KEY`, `ASSEMBLYAI_API_KEY` | not built: no key to record real responses (2026-11-15) |
-| video | Gemini video understanding | free | `GEMINI_API_KEY` | not built: no key to record real responses (2026-11-15) |

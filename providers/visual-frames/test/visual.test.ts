@@ -37,13 +37,14 @@ import {
   nextWakeMs,
   onlyRateLimited,
   parseDuration,
+  readFramesWith,
   resolveSampleOptions,
   restMsAfter,
   samplingArgs,
   selectExpression,
 } from '../src/node/index.ts';
 import nodeProvider, { nodeLangSource } from '../src/node-provider.ts';
-import { terminateTesseract } from '../src/tesseract.ts';
+import { terminateTesseract, usingTesseract } from '../src/tesseract.ts';
 
 // Real data only: frames from the CC BY-SA "New Editor Experiences" talk, real OVH responses
 // recorded 2026-11-14, and a real ffmpeg sampling run (see test/fixtures/README.md).
@@ -433,3 +434,87 @@ describe('runtime split', () => {
     expect(specifiers).not.toContain('@vid2context/ffmpeg');
   });
 });
+
+describe('choosing who reads the frames of a watched video', () => {
+  const note = (text: string) => ({ atSec: 1, kind: 'ocr' as const, text, producer: 'p' });
+  const run = async (env: Record<string, string>, fail: string[] = [], chain = {}) => {
+    const used: { services: string[]; maxFrames?: number }[] = [];
+    const res = await readFramesWith(
+      async (opts) => {
+        const services = rankRungs(opts.rungs ?? [], opts.chain ?? {}, env).map((r) => r.service);
+        used.push({ services, maxFrames: opts.maxFrames });
+        if (services.some((s) => fail.includes(s))) throw new Vid2ContextError('all-rungs-failed', 'down');
+        return { notes: [note(services.join())], frames: [], attempts: [] };
+      },
+      nodeProvider.rungs(env),
+      chain,
+      testContext({ env }),
+    );
+    return { used, notes: res.notes };
+  };
+
+  it('uses the vision model of a key the user brought, for every frame', async () => {
+    for (const [key, service] of [
+      ['GEMINI_API_KEY', 'gemini'],
+      ['OPENAI_API_KEY', 'openai'],
+      ['ANTHROPIC_API_KEY', 'anthropic'],
+      ['XAI_API_KEY', 'xai'],
+    ] as const) {
+      const { used } = await run({ [key]: 'k' });
+      expect(used).toHaveLength(1);
+      expect(used[0]?.services[0]).toBe(service);
+      expect(used[0]?.maxFrames).toBeUndefined();
+    }
+  });
+
+  it('without a key reads every frame with local OCR and has the keyless model describe a few', async () => {
+    const { used } = await run({});
+    expect(used.map((u) => u.services)).toEqual([['tesseract'], ['ovh']]);
+    expect(used[1]?.maxFrames).toBeLessThanOrEqual(5);
+  });
+
+  it('falls back to local OCR when the vision model fails', async () => {
+    const { used, notes } = await run({ OPENAI_API_KEY: 'k', VID2CONTEXT_KEYLESS: '0' }, ['openai']);
+    expect(used.map((u) => u.services)).toEqual([['openai'], ['tesseract']]);
+    expect(notes).toHaveLength(1);
+  });
+
+  it('keeps everything on the machine under the local-only policy', async () => {
+    const { used } = await run({ OPENAI_API_KEY: 'k' }, [], { policy: 'local-only' });
+    expect(used.map((u) => u.services)).toEqual([['tesseract']]);
+  });
+});
+
+describe('vision requests for each vendor', () => {
+  it('sends Claude the Messages shape and OpenAI no parameter its models refuse', () => {
+    const f = frame('005');
+    const claude = buildVisionBody({ model: 'm', jsonMode: false, wire: 'anthropic' }, f);
+    expect(claude).toMatchObject({ messages: [{ content: [{ type: 'image', source: { media_type: 'image/jpeg' } }, {}] }] });
+    expect(claude).not.toHaveProperty('temperature');
+    const openai = buildVisionBody({ model: 'm', jsonMode: true, wire: 'openai' }, f);
+    expect(openai).toHaveProperty('max_completion_tokens');
+    expect(openai).not.toHaveProperty('max_tokens');
+    expect(openai).not.toHaveProperty('temperature');
+  });
+
+  it('keeps both the text on screen and what the picture shows', () => {
+    const notes = notesFromReply({ kind: 'slide', text: 'Q3', description: 'She points at the chart.' }, 4, 'p');
+    expect(notes.map((n) => n.kind)).toEqual(['slide', 'description']);
+  });
+});
+
+it('keeps OCR workers alive for a run that is still reading when another one ends', async () => {
+  const rung = nodeProvider.rungs({}).find((r) => r.service === 'tesseract');
+  const ctx = testContext();
+  let release = () => {};
+  const other = usingTesseract(() => new Promise<void>((r) => (release = r)));
+  const reading = usingTesseract(async () => {
+    const first = await rung?.read(frame('030'), ctx);
+    release();
+    await other;
+    return [first, await rung?.read(frame('050'), ctx)];
+  });
+  const [a, b] = await reading;
+  expect(a?.length).toBe(1);
+  expect(b?.length).toBe(1);
+}, 60_000);

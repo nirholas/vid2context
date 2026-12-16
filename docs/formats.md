@@ -13,7 +13,7 @@ Options (`FormatOptions`), all optional:
 | `secondary` | `srt`, `vtt`, `ass`, `ttml`, `sbv`, `text`, `csv` | A second `Transcript` of the same video, usually a translation, for bilingual subtitles. See [Bilingual subtitles](#bilingual-subtitles). |
 | `linkTimestamps` | `markdown`, `pack` | Timestamps are links into the video where the platform allows. Default true. |
 | `includeComments` | `markdown`, `pack` | Add fetched comments. `markdown`: off unless true. `pack`: on unless false. |
-| `includeVisual` | `markdown`, `pack` | Add on-screen notes. `markdown`: off unless true. `pack`: on unless false. |
+| `includeVisual` | `text`, `markdown`, `pack` | Include the notes of a video that was watched (`--mode video`). On unless false. |
 | `maxTokens` | `pack` | Token budget, measured with `estimateTokens` from `packages/core/src/tokens.ts`. |
 
 Each formatter declares `timed` (`'always'`, or `'timestamps'` for `text`) when `offsetSec` applies, and `bilingual: true` when it shows `secondary`, so a surface can offer only the options that do something. `shiftSegments(segments, offsetSec)` is exported for code that needs the same shift outside a formatter.
@@ -43,7 +43,7 @@ A readable transcript for people and agents. Extension `md`.
 - A `## Description` excerpt of at most 600 characters, cut on a word boundary, with a note when it was shortened.
 - Chapters as `##` headings at their start times. Videos without chapters get one `## Transcript` heading.
 - Paragraphs grouped from segments: a paragraph ends on a sentence end or a pause of 1.5 s or more once it holds 30 s or 120 words, always ends at 90 s or 160 words, and never splits a segment. Each starts with a timestamp link. When segments carry speakers, every speaker change starts a new paragraph prefixed with `**Speaker:**`.
-- `## On screen` and `## Comments` sections when the data exists and the option is set.
+- `## On screen` (or `## Seen and heard`) when the video was watched, and `## Comments` when they were fetched and the option is set.
 
 ```markdown
 # Me at the zoo

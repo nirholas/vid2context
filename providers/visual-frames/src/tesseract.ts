@@ -103,6 +103,28 @@ interface PoolEntry {
 }
 const pool = new Map<string, PoolEntry>();
 
+/** Longest one frame may take. Most need a second or two; a dense one can jam the engine for good. */
+const READ_MS = 30_000;
+/** Longest a worker may take to start, including a language download. */
+const START_MS = 5 * 60_000;
+
+/**
+ * Reject when `work` takes longer than `ms`. A tesseract.js worker that dies
+ * never settles its calls, so without a limit the run would hang, or Node
+ * would exit in the middle of it because nothing is left to wait for.
+ */
+function within<T>(work: Promise<T>, ms: number, what: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      // Not the 'timeout' code: that would rest the whole rung for a minute over one bad frame.
+      () => reject(new Vid2ContextError('upstream', `${what} did not finish within ${Math.round(ms / 1000)} s.`)),
+      ms,
+    );
+  });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+}
+
 async function loadTesseract(): Promise<TessModule> {
   const mod = (await import('tesseract.js')) as unknown as TessModule & { default?: TessModule };
   return mod.default?.createWorker ? mod.default : mod;
@@ -140,7 +162,24 @@ function getWorker(langs: string[], source: TesseractLangSource, ctx: Ctx): Pool
   return entry;
 }
 
-/** Terminate every warm tesseract worker. The frame pipeline calls this when it finishes so Node can exit. */
+let users = 0;
+
+/**
+ * Run `work` with the warm workers kept until every caller is done with them,
+ * then stop them so Node can exit. Stopping them after each run would pull a
+ * worker out from under another request that is still reading frames.
+ */
+export async function usingTesseract<T>(work: () => Promise<T>): Promise<T> {
+  users++;
+  try {
+    return await work();
+  } finally {
+    users--;
+    if (users === 0) await terminateTesseract();
+  }
+}
+
+/** Terminate every warm tesseract worker, in use or not. */
 export async function terminateTesseract(): Promise<void> {
   const entries = [...pool.values()];
   pool.clear();
@@ -171,8 +210,9 @@ export async function readWithTesseract(
   const entry = getWorker(langs, source, ctx);
   let worker: TessWorker;
   try {
-    worker = await entry.worker;
+    worker = await within(entry.worker, START_MS, 'Starting tesseract.js');
   } catch (err) {
+    if (pool.get(langs.join('+')) === entry) pool.delete(langs.join('+'));
     throw new Vid2ContextError('unavailable', `tesseract.js could not start for ${langs.join('+')}: ${String(err)}`, {
       hint: 'Check TESSERACT_LANGS (tesseract language codes such as eng, deu, ces) and the network for the first download, or set TESSERACT_LANG_PATH.',
       cause: err,
@@ -181,12 +221,17 @@ export async function readWithTesseract(
   const image =
     ctx.runtime === 'browser' ? new Blob([frame.data as Uint8Array<ArrayBuffer>], { type: frame.mimeType }) : frame.data;
   try {
-    const { data } = await worker.recognize(image, {}, { blocks: true, text: false });
+    const { data } = await within(worker.recognize(image, {}, { blocks: true, text: false }), READ_MS, 'Reading a frame');
     const text = textFromBlocks(data.blocks, minConfidence(ctx.env));
     if (alnumCount(text) < MIN_TEXT_CHARS) return [];
     return [{ atSec: frame.atSec, kind: 'ocr', text, producer: rungId }];
+  } catch (err) {
+    // The worker may be dead: the next frame gets a new one.
+    if (pool.get(langs.join('+')) === entry) pool.delete(langs.join('+'));
+    void worker.terminate().catch(() => {});
+    throw err;
   } finally {
-    scheduleIdle(langs.join('+'), entry);
+    if (pool.get(langs.join('+')) === entry) scheduleIdle(langs.join('+'), entry);
   }
 }
 

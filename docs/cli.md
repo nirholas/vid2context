@@ -390,7 +390,7 @@ Storage backend: storage-sqlite
 |---|---|
 | `-f, --format <id>` | Output format (default `text`); any id from `vid2context formats` |
 | `-t, --timestamps` | Prefix lines with timestamps where the format allows |
-| `--mode <mode>` | `auto`, `captions`, `stt` or `video` (default `auto`) |
+| `--mode <mode>` | `auto`, `captions`, `stt` or `video` (default `auto`). `video` also [watches the video](guides/watching-videos.md) |
 | `--lang <code>` | Preferred transcript language, e.g. `en`, `de`, `pt-BR` |
 | `--policy <policy>` | Rung order: `free`, `local-only` or `quality` (default `VID2CONTEXT_POLICY`, else `free`) |
 | `--only <ids>` | Use only these rung ids, services or providers (comma-separated, repeatable) |

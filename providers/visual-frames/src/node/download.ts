@@ -12,7 +12,12 @@ import { ensureYtDlp, errorFromStderr, safeUrl } from '@vid2context/provider-ytd
 /** 480p or lower is plenty for reading slides and keeps downloads small; fall back to the smallest stream. */
 export const VIDEO_FORMAT = 'bv*[height<=480]/b[height<=480]/wv*/w';
 /** The same with sound, for models that listen. */
-export const WATCH_FORMAT = 'b[height<=480]/bv*[height<=480]+ba/b[height<=720]/bv*+ba/b/bv*';
+export const WATCH_FORMAT = 'bv*[height<=480]+ba/b[height<=480]/b[height<=720]/bv*+ba/b/bv*';
+/** The single-file stream first. YouTube at times refuses one kind of stream (HTTP 403) and serves the other. */
+export const WATCH_FORMAT_RETRY = 'b[height<=480]/b/bv*';
+
+/** At 480p this is about ten hours of video. Larger files are refused, not cut. */
+const MAX_FILESIZE = '2G';
 
 const DEFAULT_TIMEOUT_SEC = 30 * 60;
 
@@ -37,6 +42,8 @@ export function downloadArgs(url: string, outDir: string, common: string[], form
     ...common,
     '--no-playlist',
     '--no-warnings',
+    '--max-filesize',
+    MAX_FILESIZE,
     '-f',
     format,
     '-o',
@@ -96,7 +103,7 @@ export async function downloadVideo(url: string, outDir: string, ctx: Ctx, forma
     .at(-1);
   if (!path) {
     throw new Vid2ContextError('upstream', `${label}: yt-dlp finished but printed no file path.`, {
-      hint: 'Update yt-dlp, or download the video yourself and pass the local file.',
+      hint: `yt-dlp refuses files over ${MAX_FILESIZE}. Otherwise update yt-dlp, or download the video yourself and pass the local file.`,
     });
   }
   return path;

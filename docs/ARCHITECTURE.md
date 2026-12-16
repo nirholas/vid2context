@@ -32,7 +32,7 @@ input string ──resolve──▶ VideoRef { platform, kind, id = "platform:na
 VideoContext {
   metadata:   VideoMetadata  (title, channel, description, duration, chapters[], tags, language)
   transcript: Transcript     (language, origin, producer, model, segments[{startSec, endSec, text}])
-  visual?:    VisualNote[]   (slide text, code, charts seen on screen)
+  visual?:    VisualNote[]   (seen, heard and felt: on-screen text, actions, sounds, mood)
   comments?:  Comment[]
   attempts:   Attempt[]      (every provider and rung tried, with outcome and reason)
 }
@@ -52,7 +52,7 @@ resolve input ─▶ storage hit? ─▶ metadata ─▶ transcript ─▶ comme
             mode auto:     captions (creator, auto, translated) ─▶ audio + speech-to-text chain
             mode captions: captions only, never download audio
             mode stt:      always transcribe the audio
-            mode video:    a multimodal video rung reads the whole video (transcript + visual notes)
+            mode video:    captions, plus a model watches the video (or its frames) and adds timed notes
 ```
 
 - Source resolution: the registry asks each source's synchronous `match()`; platform-specific sources go before catch-alls (yt-dlp, web page discovery).

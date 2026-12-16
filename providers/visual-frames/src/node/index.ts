@@ -32,9 +32,9 @@ import {
 import { dataHome } from '@vid2context/ffmpeg';
 import { nodeVisualProvider } from '../node-provider.ts';
 import { DEFAULT_HASH_THRESHOLD, dedupeFrames, mergeNotes, selectBudget } from '../select.ts';
-import { terminateTesseract } from '../tesseract.ts';
+import { usingTesseract } from '../tesseract.ts';
 import { downloadVideo } from './download.ts';
-import { resolveSampleOptions, type SampleOptions, sampleFrames } from './sample.ts';
+import { resolveSampleOptions, type SampledFrames, type SampleOptions, sampleFrames } from './sample.ts';
 
 export { commonArgs, downloadArgs, downloadVideo, VIDEO_FORMAT, WATCH_FORMAT } from './download.ts';
 export {
@@ -61,8 +61,10 @@ export interface ExtractVisualOptions extends SampleOptions {
   rungs?: VisualRung[];
   /** Longest wait for a rate-limited rung when no other rung can read a frame. Default 120 s; 0 skips the frame instead. */
   maxWaitSec?: number;
-  /** Longest wait for rate limits over the whole video. A frame that would need more is skipped. Default: no limit. */
-  maxTotalWaitSec?: number;
+  /** Stop reading after this many seconds and keep the notes so far. Default: no limit. */
+  budgetSec?: number;
+  /** Sampled frames kept between calls on the same video with the same sampling options. The caller deletes `dir`. */
+  shared?: { dir: string; sampled?: Promise<SampledFrames> };
 }
 
 export interface VisualFrameInfo {
@@ -133,7 +135,11 @@ function localPath(input: string): string {
   return /^file:\/\//i.test(input) ? fileURLToPath(input) : input;
 }
 
-export async function extractVisualNotes(input: string, opts: ExtractVisualOptions, ctx: Ctx): Promise<ExtractVisualResult> {
+export function extractVisualNotes(input: string, opts: ExtractVisualOptions, ctx: Ctx): Promise<ExtractVisualResult> {
+  return usingTesseract(() => extract(input, opts, ctx));
+}
+
+async function extract(input: string, opts: ExtractVisualOptions, ctx: Ctx): Promise<ExtractVisualResult> {
   const maxFrames = opts.maxFrames ?? DEFAULT_MAX_FRAMES;
   if (!Number.isInteger(maxFrames) || maxFrames < 1) {
     throw new Vid2ContextError('bad-request', `maxFrames must be a positive integer, got ${maxFrames}.`, {
@@ -157,11 +163,14 @@ export async function extractVisualNotes(input: string, opts: ExtractVisualOptio
   }
 
   const tmp = join(dataHome(ctx.env), 'cache', `visual-${randomUUID()}`);
-  const framesDir = join(tmp, 'frames');
+  const shared = opts.shared;
+  const framesDir = shared?.dir ?? join(tmp, 'frames');
   await mkdir(framesDir, { recursive: true });
   try {
     const source = /^https?:\/\//i.test(input) ? await downloadVideo(input, tmp, ctx) : localPath(input);
-    const sampled = await sampleFrames(source, framesDir, sample, ctx);
+    const sampling = shared?.sampled ?? sampleFrames(source, framesDir, sample, ctx);
+    if (shared) shared.sampled = sampling;
+    const sampled = await sampling;
     const distinct = dedupeFrames(sampled.frames, hashThreshold);
     const chosen = selectBudget(distinct, maxFrames, sampled.durationSec);
     ctx.log.info('visual frames', { sampled: sampled.frames.length, distinct: distinct.length, reading: chosen.length });
@@ -180,8 +189,9 @@ export async function extractVisualNotes(input: string, opts: ExtractVisualOptio
       }
     };
     let lastError: unknown;
-    let waitLeftMs = opts.maxTotalWaitSec === undefined ? Number.POSITIVE_INFINITY : opts.maxTotalWaitSec * 1000;
+    const deadline = opts.budgetSec === undefined ? Number.POSITIVE_INFINITY : Date.now() + opts.budgetSec * 1000;
     for (const [i, d] of chosen.entries()) {
+      if (Date.now() > deadline) break;
       const file = sampled.files[d.best.index];
       if (!file) continue;
       const frame = { data: new Uint8Array(await readFile(file)), mimeType: 'image/jpeg', atSec: d.atSec };
@@ -203,7 +213,7 @@ export async function extractVisualNotes(input: string, opts: ExtractVisualOptio
             rankRungs(rungs, chain, ctx.env).map((r) => r.id),
           );
           const waitMs = Math.min(maxWaitMs, (wake ?? UNKNOWN_COOLDOWN_MS) + WAKE_MARGIN_MS);
-          if (attempt >= MAX_RETRIES_PER_FRAME || maxWaitMs === 0 || waitMs > waitLeftMs || !onlyRateLimited(tried)) {
+          if (attempt >= MAX_RETRIES_PER_FRAME || maxWaitMs === 0 || Date.now() + waitMs > deadline || !onlyRateLimited(tried)) {
             ctx.log.warn('no visual rung could read a frame', {
               atSec: d.atSec,
               error: err instanceof Error ? err.message : String(err),
@@ -215,7 +225,6 @@ export async function extractVisualNotes(input: string, opts: ExtractVisualOptio
             waitSec: Math.ceil(waitMs / 1000),
           });
           await sleep(waitMs, ctx.signal);
-          waitLeftMs -= waitMs;
         }
       }
       frames.push(info);
@@ -233,7 +242,6 @@ export async function extractVisualNotes(input: string, opts: ExtractVisualOptio
     }
     return { notes: mergeNotes(notes), frames, attempts, durationSec: sampled.durationSec };
   } finally {
-    await terminateTesseract();
     await rm(tmp, { recursive: true, force: true });
   }
 }

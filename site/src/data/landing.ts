@@ -74,7 +74,7 @@ export const chain = [
     ? [
         {
           title: 'Video model',
-          body: `A multimodal model watches the video (${videoRungs} rungs), so slides and on-screen text are captured.`,
+          body: `In Watch it mode a model also watches the video (${videoRungs} rungs) and notes what is on screen, what happens, how it sounds and feels.`,
         },
       ]
     : []),

@@ -35,7 +35,8 @@ For every input, vid2context resolves the source, fetches metadata and chapters,
 1. Creator-uploaded captions
 2. Platform auto-captions
 3. Download the audio and run speech-to-text
-4. Video model mode, where a multimodal model watches the video so on-screen text, slides and code are captured too (planned)
+
+With `--mode video` it also **watches** the video and notes, with times, what the words leave out: on-screen text, slides and code, what happens, and with a model that hears, the sounds and the mood. It works with no key (text on screen and a few described frames), and far better with a free [Gemini](https://aistudio.google.com/apikey) or [OpenRouter](https://openrouter.ai/keys) key, or your own local model. See [Watching a video](docs/guides/watching-videos.md).
 
 Each speech-to-text and LLM step runs through a **rung chain**. A rung is one provider, one model and one credential. Rungs are tried in tier order and the chain falls through on errors, rate limits and outages, with cooldowns so a failing rung is skipped for a while. Every attempt is recorded, so you can always see what was tried and why it succeeded or failed:
 
@@ -62,13 +63,12 @@ Version 0.2.0 ([release notes](https://github.com/nirholas/vid2context/releases/
 | Sources | YouTube (videos, Shorts, playlists, channels, comments, no key), any of the 1,000+ sites yt-dlp supports, Bilibili, X (Twitter) posts, Vimeo, Loom and Wistia transcripts, direct media URLs, Google Drive, Dropbox and OneDrive share links, local files, and every video embedded in a web page |
 | Speech-to-text | Local whisper.cpp and Transformers.js (offline), any OpenAI-compatible server, Groq, Mistral, DeepInfra, Together, Cloudflare Workers AI, OVH (keyless), OpenAI |
 | LLMs | Ollama, LM Studio, llama.cpp, vLLM and other local servers, in-browser WebLLM, free tiers (Groq, Cerebras, Gemini, Mistral, GitHub Models, NVIDIA, SambaNova, OpenRouter `:free`), keyless hosts, native Anthropic, Gemini and Vertex |
+| Watching | Gemini (free tier, YouTube links directly), free OpenRouter and NVIDIA video models, your own vLLM or llama.cpp server; ChatGPT, Claude, Grok, Ollama or local OCR on sampled frames |
 | Output | text, JSON, Markdown with timestamp links, SRT, VTT, the context pack, and a .zip bundle with all of them |
 | Intelligence | Cited briefs across videos, Q&A with timestamp citations, schema extraction templates, translation, auto-chapters, key moments, on-screen text and slides from video frames, duplicate and reupload detection, SponsorBlock segments |
 | Library | Collections fed from playlists, channels and feeds, keyword and vector search, on SQLite, Postgres with pgvector, or Cloudflare D1 and R2 |
 | Surfaces | CLI, stdio MCP server (28 tools), remote MCP over Streamable HTTP with OAuth for ChatGPT and Claude.ai, HTTP API with OpenAPI, web app, chat app, browser extension, Telegram, Discord and Slack bots, LangChain.js loader, n8n nodes, Obsidian and Notion export |
 | Deploy | Docker, Cloud Run, Railway, Alibaba Cloud, Cloudflare Workers, Vercel, GitHub Pages (client only) |
-
-Planned: video mode, where a multimodal model watches the whole video. The `--mode video` flag exists, but no provider implements it yet.
 
 ## Quick start (zero keys)
 
@@ -299,7 +299,7 @@ Tests use real responses recorded from the live services, never invented data. L
 
 ## Roadmap
 
-Next up: video mode (a multimodal model watches the video, so on-screen action is captured as well as speech), Gemini and Deepgram or AssemblyAI speech-to-text, and podcast feeds with `podcast:transcript`. DRM services are out of scope. The full plan and what each work item covers is in [docs/ROADMAP.md](docs/ROADMAP.md).
+Next up: Gemini and Deepgram or AssemblyAI speech-to-text, and podcast feeds with `podcast:transcript`. DRM services are out of scope. The full plan and what each work item covers is in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## FAQ
 

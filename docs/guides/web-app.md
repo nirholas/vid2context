@@ -12,12 +12,12 @@ Paste a YouTube, Vimeo, TikTok, podcast or any other video link and press Enter 
 
 The icons in the box set options for this run: mode, language, comments and timestamps. Mode decides how the words are found:
 
-![Mode menu: Auto, Captions only, Speech-to-text, Video model](web-app/home-options.png)
+![Mode menu: Auto, Captions only, Speech-to-text, Watch it](web-app/home-options.png)
 
 - **Auto**: captions when the video has them, otherwise speech-to-text.
 - **Captions only**: never downloads or transcribes audio.
 - **Speech-to-text**: always transcribes, even when captions exist.
-- **Video model**: a multimodal model watches the video and adds on-screen notes.
+- **Watch it**: a model also watches the video and notes what is on screen, what happens, how it sounds and feels. On a hosted server it needs your own free Gemini key (Settings, Provider keys).
 
 A playlist, channel or feed link lists its videos with checkboxes; the selected ones run a few at a time (as server jobs when the server has a jobs queue) with progress per video, and the finished ones make one combined .zip.
 
@@ -51,7 +51,7 @@ Below the files, tabs show the same result in other ways.
 
 ![How we got this: input, metadata and captions steps, each with how long it took](web-app/result-attempts.png)
 
-**Comments** and **On screen** fill in when comments were fetched or a video model added visual notes.
+**Comments** and **On screen** (or **Seen and heard**) fill in when comments were fetched or the video was watched.
 
 The theme follows the system or the choice in Settings. The same result in the light theme:
 

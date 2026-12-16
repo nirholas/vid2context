@@ -8,7 +8,7 @@ A transcript only has what was said. Talks, tutorials and buyer's guides also sh
 
 `kind` is `slide`, `code`, `chart`, `ocr` (other readable text) or `description` (a one-line description of a frame with no text). Notes land in `VideoContext.visual`; the raw transcript is never changed.
 
-This works on any video file, locally and for free. For a key-based alternative that sends a YouTube URL to Gemini, see [anthropic-and-gemini.md](anthropic-and-gemini.md).
+This works on any video file, locally and for free. `--mode video` uses it when no model that watches the whole video is available: see [watching-videos.md](watching-videos.md).
 
 ## Try it
 
@@ -66,9 +66,13 @@ Free first, like every chain:
 1. `visual/ollama/<model>`: a local vision model, when `OLLAMA_VISION_MODEL` is set (`qwen2.5vl` or `llava`). It runs before tesseract because setting it says you want a model to read your frames.
 2. `visual/tesseract/<langs>`: local OCR with tesseract.js, on by default. Returns plain `ocr` notes. Set `TESSERACT_LANGS` to the language on screen (`ces+eng`, `deu`, `chi_sim`); English ships with the package, other languages download once (about 2 to 3 MB each) to `.vid2context/models/tesseract`.
 3. `visual/gemini/<model>`: your free Gemini key (`GEMINI_API_KEY`).
-4. `visual/ovh/Qwen2.5-VL-72B-Instruct`: keyless OVH, no account.
+4. `visual/openrouter/<model>`: when `OPENROUTER_VISION_MODEL` is set.
+5. `visual/ovh/Qwen2.5-VL-72B-Instruct`: keyless OVH, no account.
+6. `visual/openai`, `visual/anthropic` and `visual/xai`: ChatGPT, Claude and Grok models, with your paid key.
 
-`local-only` keeps only Ollama and tesseract. Each vision rung asks for one JSON object: the kind, the on-screen text copied exactly (code verbatim, tables as Markdown), or a one-line description when there is no text. Variables: [providers.md](../providers.md#on-screen-text-and-slides-visual-frames).
+`--mode video` picks differently: a vision model you configured reads every frame, with OCR as the fallback. Without one, OCR reads every frame and OVH describes up to five.
+
+`local-only` keeps only Ollama and tesseract. Each vision rung asks for one JSON object: the kind, the on-screen text copied exactly (code verbatim, tables as Markdown), and a one-line description of what the picture shows. Variables: [providers.md](../providers.md#on-screen-text-and-slides-visual-frames).
 
 With the default rungs, tesseract reads every frame, so nothing leaves the machine. To use a vision model for richer notes (kinds, verbatim code, tables), set `OLLAMA_VISION_MODEL`, or turn tesseract off (`TESSERACT_ENABLED=0`) to use Gemini or keyless OVH.
 

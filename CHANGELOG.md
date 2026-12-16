@@ -6,11 +6,20 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- `--mode video` works. It used to fail every time, because nothing implemented it. A model now watches the video and notes, with times, what the transcript leaves out: on-screen text, what happens, sounds and mood (new `VisualNote` kinds `action`, `sound` and `mood`). Gemini (free tier, YouTube links without a download), free OpenRouter and NVIDIA video models, or your own vLLM or llama.cpp server. With no key, frames are read with local OCR and a keyless vision model. The hosted and self-hosted video models have not answered a real request yet, for lack of a key; see docs/guides/watching-videos.md.
+- ChatGPT, Claude and Grok models can read video frames with your own key, and OpenRouter vision models with `OPENROUTER_VISION_MODEL`.
 - Site: `/.well-known/security.txt` (RFC 9116) pointing at the private advisory form and SECURITY.md. Its `Expires` is set 180 days ahead at build time, so every deploy renews it.
 
 ### Changed
 
+- Video mode keeps the captions as the transcript and asks the model for one only when there are none.
+- Markdown and text output include the notes of a video that was watched, without `includeVisual`.
+- Vision models describe every frame, not only frames without text.
 - Webhooks: new signing secrets are `whsec_` plus 32 random bytes (256 bits) instead of 24. Secrets created earlier keep verifying.
+
+### Fixed
+
+- Reading frames: a run that finished stopped the OCR workers of other runs still using them, which then never returned. Workers now stop when the last run is done, and one frame may take at most 30 seconds.
 
 ## [0.2.1] - 2026-11-19
 
