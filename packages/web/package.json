@@ -14,7 +14,7 @@
     "e2e": "playwright test -c e2e/playwright.config.ts"
   },
   "dependencies": {
-    "@fontsource/inter": "^5.3.1",
+    "@fontsource/inter": "^5.3.2",
     "@fontsource/jetbrains-mono": "^5.3.1",
     "@vid2context/core": "*",
     "@vid2context/downloads": "*",
