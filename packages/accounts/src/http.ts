@@ -107,7 +107,8 @@ export function accountOf(c: Context): Account | null {
 let processKv: MemoryKv | undefined;
 let warnedMemoryKv = false;
 
-async function kvFor(deps: AccountsDeps, ctx: Ctx): Promise<KvStore> {
+/** The KvStore hosted mode keeps accounts, sessions, keys and usage in (the storage's, or process memory). */
+export async function accountsKv(deps: AccountsDeps, ctx: Ctx): Promise<KvStore> {
   if (deps.kv) return deps.kv;
   const storage = deps.storage ? await deps.storage(ctx) : null;
   if (hasKv(storage)) return storage;
@@ -248,7 +249,7 @@ export function hostedMiddleware(deps: AccountsDeps): MiddlewareHandler {
     if (rel === null || exempt.some((p) => under(rel, p))) return next();
 
     const secret = requireSessionSecret(config);
-    const kv = await kvFor(deps, ctx);
+    const kv = await accountsKv(deps, ctx);
     const t = now();
 
     // 1. Per-IP token bucket, before any other work.
@@ -413,7 +414,7 @@ export function accountsRoutes(deps: AccountsDeps): Hono {
     const config = readHostedConfig(ctx.env);
     if (!config.hosted) throw hostedOff();
     const secret = requireSessionSecret(config);
-    return { ctx, config, secret, kv: await kvFor(deps, ctx) };
+    return { ctx, config, secret, kv: await accountsKv(deps, ctx) };
   }
 
   /** The caller from the middleware when it ran, else resolved here (routes mounted without the middleware). */

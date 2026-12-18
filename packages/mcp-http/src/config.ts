@@ -31,6 +31,11 @@ export interface McpHttpConfig {
   allowedRedirects: string[];
   /** Largest request body on /mcp and the OAuth endpoints, in bytes, from VID2CONTEXT_MCP_MAX_BODY_KB (default 1024). */
   maxBodyBytes: number;
+  /**
+   * Hosted accounts sign in on the OAuth page (GitHub, through the `accounts` dep) instead of the owner
+   * password, so anyone can connect. Set per request from `HostedAccounts.enabled(env)`, never from env here.
+   */
+  accountsSignIn?: boolean;
 }
 
 const list = (v: string | undefined): string[] =>

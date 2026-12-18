@@ -35,6 +35,8 @@ interface HandleOptions {
   authInfo: AuthInfo;
   principal: string;
   idleSec: number;
+  /** The registry for this request (hosted accounts: wrapped with the account's meters). Default: the deps registry. */
+  registry?: Registry;
 }
 
 interface Session {
@@ -78,8 +80,8 @@ export class McpTransport {
     return this.sessions.size;
   }
 
-  private build(ctx: Ctx, storage: Storage): McpServer {
-    return createServer(this.deps.registry, ctx, this.deps.version, { ...this.deps.serverOptions, storage });
+  private build(ctx: Ctx, storage: Storage, registry?: Registry): McpServer {
+    return createServer(registry ?? this.deps.registry, ctx, this.deps.version, { ...this.deps.serverOptions, storage });
   }
 
   async handle(req: Request, opts: HandleOptions): Promise<Response> {
@@ -92,7 +94,7 @@ export class McpTransport {
         allow: 'POST',
       });
     }
-    const server = this.build(opts.ctx, opts.storage);
+    const server = this.build(opts.ctx, opts.storage, opts.registry);
     const transport = new WebStandardStreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
       enableJsonResponse: prefersJson(req),
@@ -129,7 +131,7 @@ export class McpTransport {
     }
 
     // The session outlives this request, so its base Ctx must not carry this request's signal.
-    const server = this.build({ ...opts.ctx, signal: undefined }, opts.storage);
+    const server = this.build({ ...opts.ctx, signal: undefined }, opts.storage, opts.registry);
     const entry: Partial<Session> = { server, principal: opts.principal, lastSeen: Date.now() };
     const transport = new WebStandardStreamableHTTPServerTransport({
       sessionIdGenerator: () => crypto.randomUUID(),

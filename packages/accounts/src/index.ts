@@ -9,6 +9,7 @@ export * from './apikeys.ts';
 export * from './config.ts';
 export * from './github.ts';
 export * from './http.ts';
+export * from './mcp.ts';
 export * from './plans.ts';
 export * from './ratelimit.ts';
 export * from './sessions.ts';

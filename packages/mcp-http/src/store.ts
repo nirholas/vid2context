@@ -27,6 +27,8 @@ export interface ClientRecord {
 
 export interface AuthRequest {
   clientId: string;
+  /** Hosted accounts: the account that approved, once signed in. */
+  subject?: string;
   clientName: string;
   redirectUri: string;
   codeChallenge: string;
@@ -39,6 +41,8 @@ export interface AuthRequest {
 
 export interface CodeRecord {
   clientId: string;
+  /** Hosted accounts: the account the tokens act for. */
+  subject?: string;
   redirectUri: string;
   codeChallenge: string;
   scope: string;
@@ -47,6 +51,8 @@ export interface CodeRecord {
 
 export interface TokenRecord {
   clientId: string;
+  /** Hosted accounts: the account the token acts for. Absent for the single owner. */
+  subject?: string;
   scope: string;
   resource: string;
   familyId: string;
@@ -98,6 +104,10 @@ export class OAuthStore {
     return this.kv.kvGet<AuthRequest>(`${P}request:${await sha256Hex(id)}`);
   }
 
+  async updateRequest(id: string, r: AuthRequest): Promise<void> {
+    await this.kv.kvSet(`${P}request:${await sha256Hex(id)}`, r, { ttlSec: REQUEST_TTL_SEC });
+  }
+
   async deleteRequest(id: string): Promise<void> {
     await this.kv.kvDelete(`${P}request:${await sha256Hex(id)}`);
   }
@@ -120,7 +130,13 @@ export class OAuthStore {
 
   // ------------------------------------------------------------ tokens
 
-  async issueTokens(clientId: string, scope: string, resource: string, familyId?: string): Promise<IssuedTokens> {
+  async issueTokens(
+    clientId: string,
+    scope: string,
+    resource: string,
+    familyId?: string,
+    subject?: string,
+  ): Promise<IssuedTokens> {
     const family = familyId ?? randomToken(16);
     await this.kv.kvSet(`${P}family:${family}`, { clientId, revoked: false } satisfies FamilyRecord, {
       ttlSec: this.ttl.refreshSec,
@@ -128,7 +144,7 @@ export class OAuthStore {
     const accessToken = randomToken(32);
     const refreshToken = randomToken(32);
     const now = Date.now();
-    const base = { clientId, scope, resource, familyId: family };
+    const base = { clientId, scope, resource, familyId: family, ...(subject ? { subject } : {}) };
     await this.kv.kvSet(
       `${P}access:${await sha256Hex(accessToken)}`,
       { ...base, expiresAt: now + this.ttl.accessSec * 1000 } satisfies TokenRecord,

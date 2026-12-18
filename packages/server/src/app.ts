@@ -10,6 +10,7 @@
  * openapi.json. Sub-apps exported by other packages are mounted below
  * (see SUB_APPS); docs/contracts/http-api.md lists every route and its owner.
  */
+import { mcpAccounts } from '@vid2context/accounts';
 import { accountsRoutes, hostedMiddleware } from '@vid2context/accounts/http';
 import { askRoutes } from '@vid2context/ask/http';
 import { type BotsApp, botsRoutes } from '@vid2context/bots/http';
@@ -144,6 +145,8 @@ function subApps(
     version,
     ...(opts.clientIp ? { clientIp: opts.clientIp } : {}),
     ...(opts.mcpDnsRebindingProtection ? { dnsRebindingProtection: true } : {}),
+    // Hosted mode: anyone connects with GitHub sign-in or a v2c_ key, and tool calls count against their plan.
+    accounts: mcpAccounts(accountsDeps),
   });
   // Webhooks verify each platform's signature themselves; the server's API keys and rate limits skip /bots/*.
   const bots = botsRoutes({ registry: services.registry, makeCtx: services.ctxFor, storage: services.storage });

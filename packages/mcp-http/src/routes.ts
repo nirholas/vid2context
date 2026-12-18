@@ -24,7 +24,7 @@ import {
 import type { ServerOptions } from '@vid2context/mcp';
 import { type Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
-import { authenticate, oauthEnabled } from './auth.ts';
+import { authenticate, type HostedAccounts, oauthEnabled } from './auth.ts';
 import { type McpHttpConfig, type McpHttpMode, readConfig } from './config.ts';
 import { aiCatalog, cachedJson, SERVER_CARD_TYPE, serverCard } from './discovery.ts';
 import { errorResponse, rateLimited } from './errors.ts';
@@ -62,6 +62,12 @@ export interface McpHttpDeps {
   dnsRebindingProtection?: boolean;
   /** The caller's address for login and registration limits. Default: see `clientAddress`. */
   clientIp?: (c: Context) => string | undefined;
+  /**
+   * Hosted accounts (@vid2context/accounts `mcpAccounts`). When on for the env, anyone signs in with
+   * GitHub on the OAuth page, personal v2c_ keys work as bearer tokens, and tool calls count against
+   * the account's plan. Without it, OAuth is the single owner's password.
+   */
+  accounts?: HostedAccounts;
 }
 
 export interface McpHttpApp extends Hono {
@@ -147,12 +153,14 @@ export function mcpHttpRoutes(deps: McpHttpDeps): McpHttpApp {
     if (!hit) {
       hit = (async () => {
         const ctx = deps.makeCtx(req);
-        const cfg = await readConfig(ctx.env);
+        const base = await readConfig(ctx.env);
+        const accountsOn = deps.accounts?.enabled(ctx.env) === true;
+        const cfg: McpHttpConfig = accountsOn ? { ...base, accountsSignIn: true } : base;
         const storage = await openStorage(ctx);
         const kv = pickKv(storage, ctx, cfg);
         const store = new OAuthStore(kv, { accessSec: cfg.accessTtlSec, refreshSec: cfg.refreshTtlSec });
         const ip = deps.clientIp?.(c) ?? clientAddress(c);
-        return { cfg, kv, store, ctx, storage, urls: urlsFor(req, cfg), ip };
+        return { cfg, kv, store, ctx, storage, urls: urlsFor(req, cfg), ip, ...(accountsOn ? { accounts: deps.accounts } : {}) };
       })();
       stateCache.set(req, hit);
     }
@@ -250,8 +258,23 @@ export function mcpHttpRoutes(deps: McpHttpDeps): McpHttpApp {
     const refused = checkOrigin(req, s.cfg);
     if (refused) return refused;
     const cors = corsHeaders(req, s.cfg);
-    const auth = await authenticate(req, s.cfg, s.store, s.urls);
+    const auth = await authenticate(req, s.cfg, s.store, s.urls, s.accounts ? { accounts: s.accounts, ctx: s.ctx } : undefined);
     if (!auth.ok) return withHeaders(auth.response, cors);
+    let registry: Registry | undefined;
+    if (auth.principal.accountId && s.accounts) {
+      const metered = await s.accounts.meter(auth.principal.accountId, s.ctx, { toolCall: await isToolCall(req) });
+      if (!metered.ok) {
+        return withHeaders(
+          errorResponse(
+            new Vid2ContextError('rate-limited', metered.message, { hint: metered.hint, retryAfterSec: metered.retryAfterSec }),
+            429,
+            { 'retry-after': String(metered.retryAfterSec) },
+          ),
+          cors,
+        );
+      }
+      registry = metered.registry(deps.registry);
+    }
     const limit = await takeToken(s.kv, `mcp:${auth.principal.id}`, s.cfg.rateLimitPerMin);
     if (!limit.ok) return withHeaders(rateLimited(limit.retryAfterSec, 'MCP requests for this token'), cors);
     const mode = deps.mode ?? s.cfg.mode ?? (s.ctx.runtime === 'node' ? 'session' : 'stateless');
@@ -262,12 +285,24 @@ export function mcpHttpRoutes(deps: McpHttpDeps): McpHttpApp {
       authInfo: auth.principal.authInfo,
       principal: auth.principal.id,
       idleSec: s.cfg.sessionIdleSec,
+      ...(registry ? { registry } : {}),
     });
     return withHeaders(res, cors);
   });
 
   app.closeSessions = () => transport.closeAll();
   return app;
+}
+
+/** True when a POST body is a JSON-RPC tools/call (or a batch holding one). Reads a clone, so the transport still gets the body. */
+export async function isToolCall(req: Request): Promise<boolean> {
+  if (req.method !== 'POST') return false;
+  const body = (await req
+    .clone()
+    .json()
+    .catch(() => null)) as unknown;
+  const msgs = Array.isArray(body) ? body : [body];
+  return msgs.some((m) => (m as { method?: unknown } | null)?.method === 'tools/call');
 }
 
 /** A plain fetch handler, for runtimes that take `(req) => Promise<Response>` (Workers, Deno, Bun, Vercel). */

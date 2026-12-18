@@ -28,6 +28,8 @@ input[type=password]:focus{outline:2px solid var(--accent);outline-offset:1px}
 button{flex:1;padding:12px;border-radius:999px;border:1px solid var(--border);background:transparent;color:var(--text);font-size:15px;cursor:pointer}
 button.primary{border:0;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;font-weight:600}
 .error{color:var(--danger);margin:0 0 14px}
+p.note{margin-top:14px;font-size:13px}
+a.button{display:block;text-align:center;text-decoration:none;padding:12px;border-radius:999px;border:0;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;font-weight:600}
 `;
 
 export interface PageResult {
@@ -73,6 +75,8 @@ export interface ConsentPageInput {
   redirectUri: string;
   scope: string;
   error?: string;
+  /** Hosted accounts: the signed-in account. The page then asks for approval only, not the owner password. */
+  account?: { login: string };
 }
 
 export function consentPage(input: ConsentPageInput): PageResult {
@@ -89,8 +93,12 @@ ${input.error ? `<p class="error" role="alert">${escapeHtml(input.error)}</p>` :
 <form method="post" action="/oauth/authorize">
 <input type="hidden" name="request_id" value="${escapeHtml(input.requestId)}">
 <input type="hidden" name="csrf" value="${escapeHtml(input.csrf)}">
-<label for="password">Owner password</label>
-<input id="password" name="password" type="password" autocomplete="current-password" autofocus>
+${
+  input.account
+    ? `<p>Signed in as <strong>@${escapeHtml(input.account.login)}</strong>. Tool calls count against your account's daily limits.</p>`
+    : `<label for="password">Owner password</label>
+<input id="password" name="password" type="password" autocomplete="current-password" autofocus>`
+}
 <div class="row">
 <button type="submit" name="decision" value="deny">Deny</button>
 <button type="submit" name="decision" value="approve" class="primary">Allow</button>
@@ -103,4 +111,25 @@ export function messagePage(title: string, message: string): PageResult {
   const nonce = randomToken(16);
   const body = `<h1>${escapeHtml(title)}</h1>\n<p>${escapeHtml(message)}</p>`;
   return { html: layout(nonce, title, body), headers: securityHeaders(nonce, []) };
+}
+
+export interface SignInPageInput {
+  clientName: string;
+  redirectUri: string;
+  /** Local path that signs the browser in and returns to the authorization request. */
+  loginHref: string;
+}
+
+/** Hosted accounts: the visitor is not signed in yet, so offer GitHub sign-in first. */
+export function signInPage(input: SignInPageInput): PageResult {
+  const nonce = randomToken(16);
+  const redirect = new URL(input.redirectUri);
+  const body = `<h1>Connect vid2context</h1>
+<p><strong>${escapeHtml(input.clientName)}</strong> wants to use vid2context's video tools for you. Sign in to continue; it is free.</p>
+<dl>
+<dt>Returns to</dt><dd>${escapeHtml(redirect.origin)}</dd>
+</dl>
+<a class="button" href="${escapeHtml(input.loginHref)}">Sign in with GitHub</a>
+<p class="note">vid2context keeps only your GitHub id, login and avatar. No repository access.</p>`;
+  return { html: layout(nonce, 'Connect vid2context', body), headers: securityHeaders(nonce, []) };
 }

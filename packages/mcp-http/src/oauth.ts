@@ -13,16 +13,16 @@
  */
 import type { Ctx, KvStore } from '@vid2context/core';
 import type { Context, Hono } from 'hono';
-import { oauthEnabled } from './auth.ts';
+import { type HostedAccounts, oauthEnabled } from './auth.ts';
 import { findClient, redirectMatches, registerClient } from './clients.ts';
 import type { McpHttpConfig } from './config.ts';
 import { randomToken, sha256Hex, timingSafeEqualString, verifyPkceS256 } from './crypto.ts';
 import { json, oauthError, rateLimited } from './errors.ts';
 import { corsHeaders, PUBLIC_CORS, withHeaders } from './guard.ts';
-import { consentPage, messagePage, type PageResult } from './page.ts';
+import { consentPage, messagePage, type PageResult, signInPage } from './page.ts';
 import { takeToken } from './ratelimit.ts';
 import { verifyPassword } from './scrypt.ts';
-import type { ClientRecord, IssuedTokens, OAuthStore } from './store.ts';
+import type { AuthRequest, ClientRecord, IssuedTokens, OAuthStore } from './store.ts';
 import { SCOPE, sameResource, type Urls } from './urls.ts';
 
 export interface RequestState {
@@ -33,6 +33,8 @@ export interface RequestState {
   urls: Urls;
   /** Best-effort client address for login and registration limits. */
   ip: string;
+  /** Hosted accounts, when the server has them and they are on for this env (cfg.accountsSignIn). */
+  accounts?: HostedAccounts;
 }
 
 export type GetState = (c: Context) => Promise<RequestState>;
@@ -199,12 +201,40 @@ export function mountOAuth(app: Hono, getState: GetState): void {
 
   // ---------------------------------------------------------------- authorization
 
+  /** Hosted accounts: the consent page for a signed-in account, or the sign-in page that comes back here. */
+  const accountStep = async (c: Context, s: RequestState, requestId: string, ar: AuthRequest): Promise<Response> => {
+    const accounts = s.accounts as HostedAccounts;
+    const account = await accounts.sessionAccount(c.req.raw, s.ctx);
+    if (!account) {
+      const returnTo = `/oauth/authorize?request_id=${encodeURIComponent(requestId)}`;
+      return page(signInPage({ clientName: ar.clientName, redirectUri: ar.redirectUri, loginHref: accounts.loginUrl(returnTo) }));
+    }
+    const csrf = randomToken(24);
+    await s.store.updateRequest(requestId, { ...ar, csrfHash: await sha256Hex(csrf) });
+    const p = consentPage({
+      requestId,
+      csrf,
+      clientName: ar.clientName,
+      clientId: ar.clientId,
+      redirectUri: ar.redirectUri,
+      scope: ar.scope,
+      account: { login: account.login },
+    });
+    return page(p, 200, { 'set-cookie': cookie(csrf, s.urls.origin.startsWith('https:'), 600) });
+  };
+
   app.get('/oauth/authorize', async (c) => {
     const s = await getState(c);
     if (!oauthEnabled(s.cfg)) {
       return page(messagePage('OAuth is off', 'The owner has not set VID2CONTEXT_OWNER_PASSWORD_HASH on this server.'), 404);
     }
     const q = c.req.query();
+    // Back from sign-in: resume the stored authorization request.
+    if (q.request_id && s.cfg.accountsSignIn && s.accounts) {
+      const ar = await s.store.getRequest(q.request_id);
+      if (!ar) return page(messagePage('Sign-in expired', 'Start again from the app you were connecting.'), 400);
+      return accountStep(c, s, q.request_id, ar);
+    }
     const found = await findClient(q.client_id ?? '', s.cfg, s.store, s.ctx);
     if (!found.ok) return page(messagePage('Unknown client', `This app could not be verified: ${found.reason}.`), 400);
     const client = found.client;
@@ -226,7 +256,7 @@ export function mountOAuth(app: Hono, getState: GetState): void {
       return back('invalid_target', `This server issues tokens only for ${s.urls.resource}.`);
     }
     const csrf = randomToken(24);
-    const requestId = await s.store.putRequest({
+    const authRequest: AuthRequest = {
       clientId: client.clientId,
       clientName: client.clientName ?? client.clientId,
       redirectUri,
@@ -235,7 +265,9 @@ export function mountOAuth(app: Hono, getState: GetState): void {
       scope: SCOPE,
       resource: s.urls.resource,
       csrfHash: await sha256Hex(csrf),
-    });
+    };
+    const requestId = await s.store.putRequest(authRequest);
+    if (s.cfg.accountsSignIn && s.accounts) return accountStep(c, s, requestId, authRequest);
     const p = consentPage({
       requestId,
       csrf,
@@ -270,9 +302,26 @@ export function mountOAuth(app: Hono, getState: GetState): void {
       await s.store.deleteRequest(requestId);
       return redirectBack(
         ar.redirectUri,
-        { error: 'access_denied', error_description: 'The owner denied access.', state: ar.state },
+        { error: 'access_denied', error_description: 'Access was denied.', state: ar.state },
         s.urls.issuer,
       );
+    }
+    if (s.cfg.accountsSignIn && s.accounts) {
+      const account = await s.accounts.sessionAccount(req, s.ctx);
+      if (!account) return accountStep(c, s, requestId, ar);
+      await s.store.deleteRequest(requestId);
+      const code = await s.store.issueCode({
+        clientId: ar.clientId,
+        subject: account.id,
+        redirectUri: ar.redirectUri,
+        codeChallenge: ar.codeChallenge,
+        scope: ar.scope,
+        resource: ar.resource,
+      });
+      s.ctx.log.info('mcp-http: account connected a client', { account: account.id, client: ar.clientId });
+      const res = redirectBack(ar.redirectUri, { code, state: ar.state }, s.urls.issuer);
+      res.headers.set('set-cookie', cookie('', s.urls.origin.startsWith('https:'), 0));
+      return res;
     }
     const [ipFails, allFails] = await Promise.all([s.store.failures(`ip:${s.ip}`), s.store.failures('all')]);
     if (ipFails >= FAILS_PER_IP || allFails >= FAILS_GLOBAL) {
@@ -342,7 +391,7 @@ export function mountOAuth(app: Hono, getState: GetState): void {
       if (form.resource && !sameResource(form.resource, rec.resource)) {
         return withHeaders(oauthError('invalid_target', 'resource does not match the authorization request.'), cors);
       }
-      const tokens = await s.store.issueTokens(client.clientId, rec.scope, rec.resource);
+      const tokens = await s.store.issueTokens(client.clientId, rec.scope, rec.resource, undefined, rec.subject);
       if (client.kind === 'dcr') await s.store.putClient(client);
       return withHeaders(tokenResponse(tokens), cors);
     }
@@ -364,7 +413,7 @@ export function mountOAuth(app: Hono, getState: GetState): void {
       if (form.scope?.split(' ').some((sc) => !rec.scope.split(' ').includes(sc))) {
         return withHeaders(oauthError('invalid_scope', 'A refresh cannot add scopes.'), cors);
       }
-      const tokens = await s.store.issueTokens(client.clientId, rec.scope, rec.resource, rec.familyId);
+      const tokens = await s.store.issueTokens(client.clientId, rec.scope, rec.resource, rec.familyId, rec.subject);
       if (client.kind === 'dcr') await s.store.putClient(client);
       return withHeaders(tokenResponse(tokens), cors);
     }

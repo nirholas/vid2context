@@ -6,7 +6,7 @@
  * authorization server.
  */
 import type { AuthInfo } from '@modelcontextprotocol/sdk/server/auth/types.js';
-import { Vid2ContextError } from '@vid2context/core';
+import { type Ctx, type Env, type Registry, Vid2ContextError } from '@vid2context/core';
 import type { McpHttpConfig } from './config.ts';
 import { sha256, sha256Hex, timingSafeEqual } from './crypto.ts';
 import { errorResponse } from './errors.ts';
@@ -16,12 +16,44 @@ import { SCOPE, sameResource, type Urls } from './urls.ts';
 export interface Principal {
   /** Stable id for rate limits and session binding; never the token itself. */
   id: string;
-  kind: 'static' | 'oauth';
+  kind: 'static' | 'oauth' | 'api-key';
   authInfo: AuthInfo;
+  /** Hosted accounts: the account this request acts for (quotas apply). */
+  accountId?: string;
+}
+
+/** A signed-in hosted account, as the OAuth page shows it. */
+export interface HostedAccount {
+  id: string;
+  login: string;
+}
+
+/**
+ * Hosted accounts for a public server (implemented by @vid2context/accounts'
+ * `mcpAccounts`): GitHub sign-in on the OAuth page, personal `v2c_` API keys
+ * as bearer tokens, and per-account daily quotas on tool calls.
+ */
+export interface HostedAccounts {
+  /** True when this env turns hosted sign-in on (hosted mode, session secret and GitHub app set). */
+  enabled(env: Env): boolean;
+  /** The account signed in on this browser request (session cookie), or null. */
+  sessionAccount(req: Request, ctx: Ctx): Promise<HostedAccount | null>;
+  /** The account behind a personal API key, or null when the token is not one. */
+  apiKeyAccount(token: string, ctx: Ctx): Promise<HostedAccount | null>;
+  /** A local path that signs the browser in and comes back to `returnTo`. */
+  loginUrl(returnTo: string): string;
+  /** Count one MCP request against the account (only tool calls are charged) and wrap the registry with its meters. */
+  meter(
+    accountId: string,
+    ctx: Ctx,
+    opts: { toolCall: boolean },
+  ): Promise<
+    { ok: true; registry(inner: Registry): Registry } | { ok: false; message: string; hint: string; retryAfterSec: number }
+  >;
 }
 
 export function oauthEnabled(cfg: McpHttpConfig): boolean {
-  return cfg.ownerPasswordHash !== undefined;
+  return cfg.ownerPasswordHash !== undefined || cfg.accountsSignIn === true;
 }
 
 export function authConfigured(cfg: McpHttpConfig): boolean {
@@ -41,13 +73,15 @@ function unauthorized(cfg: McpHttpConfig, urls: Urls, message: string, hint: str
   });
 }
 
-const HOW_TO = 'Send "Authorization: Bearer <token>" with a token from VID2CONTEXT_MCP_TOKENS, or connect through OAuth.';
+const HOW_TO =
+  'Send "Authorization: Bearer <token>" with a token from VID2CONTEXT_MCP_TOKENS or a personal v2c_ API key, or connect through OAuth.';
 
 export async function authenticate(
   req: Request,
   cfg: McpHttpConfig,
   store: OAuthStore,
   urls: Urls,
+  hosted?: { accounts: HostedAccounts; ctx: Ctx },
 ): Promise<{ ok: true; principal: Principal } | { ok: false; response: Response }> {
   if (!authConfigured(cfg)) {
     return {
@@ -79,14 +113,26 @@ export async function authenticate(
     }
   }
 
+  if (cfg.accountsSignIn && hosted && token.startsWith('v2c_')) {
+    const account = await hosted.accounts.apiKeyAccount(token, hosted.ctx);
+    if (account) {
+      const id = `account:${account.id}`;
+      return {
+        ok: true,
+        principal: { id, kind: 'api-key', accountId: account.id, authInfo: { token, clientId: id, scopes: [SCOPE] } },
+      };
+    }
+  }
+
   if (oauthEnabled(cfg)) {
     const rec = await store.verifyAccess(token);
-    if (rec && sameResource(rec.resource, urls.resource)) {
+    if (rec && sameResource(rec.resource, urls.resource) && (!rec.subject || (cfg.accountsSignIn && hosted))) {
       return {
         ok: true,
         principal: {
-          id: `oauth:${rec.familyId}`,
+          id: rec.subject ? `account:${rec.subject}` : `oauth:${rec.familyId}`,
           kind: 'oauth',
+          ...(rec.subject ? { accountId: rec.subject } : {}),
           authInfo: {
             token,
             clientId: rec.clientId,
