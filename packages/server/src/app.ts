@@ -359,7 +359,7 @@ export function createApp(opts: AppOptions): ServerApp {
   app.route('/api/v1', uploadRoutes(deps));
   app.route('/api/v1', bundleRoutes(deps));
   // Readable links for assistants that can open a page but not watch a video (Grok): /read, /read/<url>, /grok.
-  app.route('/', readRoutes({ services, limit: rateLimit(services, clientIp) }));
+  app.route('/', readRoutes({ services, limit: rateLimit(services, clientIp), docs }));
 
   const { list: mounted, mcp, bots } = subApps(services, opts, version, accountsDeps);
   for (const sub of mounted) app.route(sub.prefix || '/', sub.routes);

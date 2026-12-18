@@ -124,6 +124,18 @@ VID2CONTEXT_OAUTH_ALLOWED_REDIRECTS=https://claude.ai/api/mcp/auth_callback,http
 
 OAuth clients and tokens are stored in the library storage when it supports key-value state (SQLite, Cloudflare D1 or KV), under `auth:oauth:` keys. Without that they live in memory: the server logs a warning, and every restart signs your connectors out. See [library-sqlite.md](library-sqlite.md).
 
+## Option 3: hosted accounts (anyone signs in)
+
+For a public instance such as vid2context.com, where anyone should be able to connect. Turn on hosted mode (`VID2CONTEXT_HOSTED=1`, `VID2CONTEXT_SESSION_SECRET`, a GitHub OAuth app, and a KV store; setup in [packages/accounts/README.md](../../packages/accounts/README.md) and the Workers steps in [integrations/grok/README.md](../../integrations/grok/README.md#b-turn-on-the-connector-for-everyone-way-3)). Then:
+
+- The OAuth page signs visitors in with GitHub instead of asking for the owner password. A visitor who is not signed in goes through `/api/v1/auth/github/login` and comes back to the same request; a signed-in one approves or denies.
+- Access and refresh tokens act for that account. They stop working if hosted sign-in is turned off.
+- Personal API keys (`v2c_...`, made at `/api/v1/me/keys` while signed in) are accepted as bearer tokens.
+- Tool calls count against the account's daily plan (`VID2CONTEXT_PLANS`); `initialize`, `tools/list` and pings are free. Speech-to-text, video and LLM rungs are metered as on the HTTP API. Past a limit, `/mcp` answers 429 with `Retry-After`.
+- Static tokens from `VID2CONTEXT_MCP_TOKENS` keep working, unmetered, for the owner's own clients. `VID2CONTEXT_OWNER_PASSWORD_HASH` is not used while hosted sign-in is on.
+
+In code, `mcpHttpRoutes({ accounts })` takes a `HostedAccounts` adapter; `mcpAccounts()` from `@vid2context/accounts` is the implementation the server wires in.
+
 ## Add the connector in ChatGPT
 
 Not verified live: this needs your ChatGPT account. Steps follow OpenAI's docs as of 2026-11-14.

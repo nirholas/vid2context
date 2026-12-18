@@ -18,6 +18,7 @@ import { type Context, Hono, type MiddlewareHandler } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { STATUS_BY_CODE } from '../errors.ts';
 import { readFlag } from '../http-util.ts';
+import type { RouteDocs } from '../openapi.ts';
 import type { Services } from '../services.ts';
 import type { AppEnv } from '../types.ts';
 
@@ -26,7 +27,7 @@ export const GROK_PATH = '/grok';
 
 /** True for the paths this module serves (the Worker routes them to the app instead of the static site). */
 export function isReadPath(pathname: string): boolean {
-  return pathname === READ_PATH || pathname.startsWith(`${READ_PATH}/`) || pathname === GROK_PATH || pathname === `${GROK_PATH}/`;
+  return pathname === READ_PATH || pathname.startsWith(`${READ_PATH}/`) || pathname === GROK_PATH;
 }
 
 /** Characters of transcript per part. About 4 characters per token, so the default is about 7.5k tokens. */
@@ -255,10 +256,43 @@ export interface ReadRouteDeps {
   services: Services;
   /** Per-client limit, the same middleware as /api (rate limit binding or token bucket). */
   limit: MiddlewareHandler<AppEnv>;
+  docs?: RouteDocs;
 }
 
-export function readRoutes({ services, limit }: ReadRouteDeps): Hono<AppEnv> {
+export function readRoutes({ services, limit, docs }: ReadRouteDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
+  docs?.add({
+    method: 'get',
+    path: READ_PATH,
+    summary: 'A video as one plain-text page an assistant can open (Grok, any chat with browsing). Without url, an HTML page.',
+    description:
+      'Captions only unless VID2CONTEXT_READ_STT=1. Long transcripts come in parts of VID2CONTEXT_READ_PART_CHARS characters that link to each other. Also served as /read/<video URL>. Open without an API key.',
+    tags: ['videos'],
+    auth: false,
+    params: [
+      { name: 'url', description: 'The video URL. Leave it out for the HTML page.' },
+      { name: 'part', description: '1-based part of a long transcript, or "all".' },
+      { name: 'lang', description: 'Caption language (BCP-47).' },
+    ],
+    responses: {
+      '200': {
+        description: 'The page as text/plain, or the HTML landing page without url.',
+        content: { 'text/plain': { type: 'string' }, 'text/html': { type: 'string' } },
+      },
+      '404': {
+        description: 'The video cannot be read; the body says why, as text.',
+        content: { 'text/plain': { type: 'string' } },
+      },
+    },
+  });
+  docs?.add({
+    method: 'get',
+    path: GROK_PATH,
+    summary: 'Landing page: how to give Grok a video (readable link, custom instructions, connector, skill).',
+    tags: ['meta'],
+    auth: false,
+    responses: { '200': { description: 'HTML.', content: { 'text/html': { type: 'string' } } } },
+  });
 
   const serve = async (c: Context<AppEnv>, video: string, own: URLSearchParams): Promise<Response> => {
     const ctx = services.ctxFor(c.req.raw);
@@ -315,7 +349,6 @@ export function readRoutes({ services, limit }: ReadRouteDeps): Hono<AppEnv> {
     return serve(c, parsed.video, parsed.own);
   });
   app.get(GROK_PATH, (c) => c.html(landingPage(new URL(c.req.url).origin)));
-  app.get(`${GROK_PATH}/`, (c) => c.redirect(GROK_PATH, 301));
   return app;
 }
 

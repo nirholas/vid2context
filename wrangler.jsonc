@@ -43,6 +43,15 @@
     // Rate limit per API key or client IP through the "ratelimits" binding below.
     // Counted across isolates; without it each isolate keeps its own bucket.
     "VID2CONTEXT_RATE_LIMIT_BINDING": "RATE_LIMITER"
+    // Hosted accounts (GitHub sign-in, per-account quotas, and the Grok / ChatGPT / Claude
+    // connector for everyone at /mcp). Turn on together with the KV binding below and the
+    // secrets VID2CONTEXT_SESSION_SECRET, GITHUB_OAUTH_CLIENT_ID and GITHUB_OAUTH_CLIENT_SECRET.
+    // Steps: integrations/grok/README.md, "Owner checklist" B.
+    // "VID2CONTEXT_HOSTED": "1",
+    // "VID2CONTEXT_ANONYMOUS": "1",
+    // "VID2CONTEXT_MCP_PUBLIC_URL": "https://vid2context.com",
+    // Readable links (/read, for Grok): let them use speech-to-text too (off: captions only).
+    // "VID2CONTEXT_READ_STT": "1",
     // Storage on Cloudflare (providers/storage-cloudflare): each variable names
     // a binding declared below. Uncomment together with that binding (add a
     // comma after the line before it).

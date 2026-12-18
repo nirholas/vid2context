@@ -17,6 +17,9 @@ integrations/
   claude-plugin/            Claude Code plugin: the MCP server plus the vid2context skill
     .claude-plugin/plugin.json
     skills/vid2context/SKILL.md
+  grok/                     Grok: readable links, custom instructions, connector and skill (README has the owner checklist)
+    custom-instructions.md
+    skills/vid2context/SKILL.md
   chatgpt/
     custom-gpt-instructions.md   custom GPT instructions, starters and Action setup
     projects.md                  zero setup: context.md in a ChatGPT or Claude Project

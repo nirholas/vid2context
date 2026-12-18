@@ -25,6 +25,11 @@ Status: version 0.2.0 on npm (`vid2context`, `vid2context-mcp`). The CLI, the MC
 - [Comparison](https://github.com/nirholas/vid2context/blob/main/docs/comparison.md): how it differs from youtube-transcript-api, YouTube MCP servers, yt-dlp and summarize, and when to use those instead
 - [Contributing](https://github.com/nirholas/vid2context/blob/main/CONTRIBUTING.md) and [Changelog](https://github.com/nirholas/vid2context/blob/main/CHANGELOG.md)
 
+## Grok and other browsing assistants
+
+- Readable link: https://vid2context.com/read?url=<video URL> (or /read/<video URL>) returns the transcript as plain text with timestamps, in linked parts when long
+- Grok guide (link, custom instructions, connector, skill): https://github.com/nirholas/vid2context/tree/main/integrations/grok
+
 ## Source
 
 - [Core types](https://github.com/nirholas/vid2context/blob/main/packages/core/src/types.ts): VideoRef, VideoMetadata, Transcript, Segment, VideoContext, Tier, Policy, Attempt

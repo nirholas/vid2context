@@ -149,6 +149,15 @@ Three ways in, from least to most setup:
 
 The server behind options 2 and 3 must reach YouTube. Many cloud IPs are blocked, so run it on a home connection or behind a Cloudflare Tunnel to one (see [youtube.md](youtube.md)).
 
+## Grok
+
+Grok cannot watch videos but can open pages. Four ways, from no setup to a connector, in [integrations/grok/README.md](../../integrations/grok/README.md):
+
+1. **Readable link.** `https://vid2context.com/read/<video URL>` pasted into Grok, on any plan.
+2. **Custom instructions.** One paragraph ([integrations/grok/custom-instructions.md](../../integrations/grok/custom-instructions.md)) and every video link gets read.
+3. **Connector.** grok.com/connectors, New Connector, Custom, `https://vid2context.com/mcp`, sign in with GitHub (hosted mode, see [remote-mcp.md](remote-mcp.md#option-3-hosted-accounts-anyone-signs-in)).
+4. **Skill.** Upload [integrations/grok/skills/vid2context/SKILL.md](../../integrations/grok/skills/vid2context/SKILL.md).
+
 ## Troubleshooting
 
 | Symptom | Fix |
