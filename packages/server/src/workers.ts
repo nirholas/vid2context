@@ -14,6 +14,7 @@ import { fetchAssetWithSpaFallback } from '../../../deploy/serverless/cloudflare
 import pkg from '../package.json' with { type: 'json' };
 import { createApp, MOUNTED_SUB_APPS, type ServerApp } from './app.ts';
 import { isAppPath, serveSite } from './discovery.ts';
+import { isReadPath } from './routes/read.ts';
 
 interface WorkerEnv {
   ASSETS: { fetch: (req: Request) => Promise<Response> };
@@ -43,7 +44,7 @@ function appFor(env: WorkerEnv): ServerApp {
 export default {
   async fetch(req: Request, env: WorkerEnv, execCtx: unknown): Promise<Response> {
     const url = new URL(req.url);
-    if (isAppPath(url.pathname, appPaths)) return appFor(env).fetch(req, env, execCtx as never);
+    if (isAppPath(url.pathname, appPaths) || isReadPath(url.pathname)) return appFor(env).fetch(req, env, execCtx as never);
     // Deep links under /app/ and /chat/ get that app's index.html (deploy/serverless/cloudflare/spa-fallback.ts).
     return serveSite(req, (r) => fetchAssetWithSpaFallback(r, env.ASSETS), { mcp: mcpMounted });
   },

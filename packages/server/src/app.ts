@@ -39,6 +39,7 @@ import { buildOpenApi, json, type PathsObject, RouteDocs } from './openapi.ts';
 import { bundleRoutes } from './routes/bundle.ts';
 import { libraryRoutes } from './routes/library.ts';
 import { modelRoutes } from './routes/models.ts';
+import { readRoutes } from './routes/read.ts';
 import { uploadRoutes } from './routes/uploads.ts';
 import { videoRoutes } from './routes/videos.ts';
 import { createServices, type Services } from './services.ts';
@@ -354,6 +355,8 @@ export function createApp(opts: AppOptions): ServerApp {
   app.route('/api/v1', modelRoutes(deps));
   app.route('/api/v1', uploadRoutes(deps));
   app.route('/api/v1', bundleRoutes(deps));
+  // Readable links for assistants that can open a page but not watch a video (Grok): /read, /read/<url>, /grok.
+  app.route('/', readRoutes({ services, limit: rateLimit(services, clientIp) }));
 
   const { list: mounted, mcp, bots } = subApps(services, opts, version, accountsDeps);
   for (const sub of mounted) app.route(sub.prefix || '/', sub.routes);
