@@ -4,6 +4,10 @@ Chat bots for Telegram, Discord and Slack. Send a video link and the bot replies
 
 The bots are webhook routes on the same server or Cloudflare Worker as the HTTP API. They are free to run: all three platforms are free for bots, and the summary uses vid2context's free-first LLM chain (local models, then free tiers with your key, then keyless hosts).
 
+## X reply bot
+
+`POST /api/v1/bots/x/poll` reads the bot account's new mentions and replies to each with a vid2context readable link (`/read?url=...`) that Grok and other assistants can open. X has no free push for mentions, so it is polled: by the Worker's cron trigger (`scheduled` in packages/server/src/workers.ts) or any scheduler, with `Authorization: Bearer <X_BOT_POLL_SECRET>`. Secrets and options are in docs/providers.md under Bots; setup and costs in integrations/grok/README.md, owner checklist D.
+
 ## Routes
 
 `botsRoutes(deps)` in `src/http.ts` returns a Hono sub-app. Mount it under `/api/v1`:

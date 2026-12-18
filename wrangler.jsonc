@@ -101,7 +101,8 @@
   //   "consumers": [{ "queue": "vid2context-jobs", "max_batch_size": 5, "max_retries": 3 }]
   // },
 
-  // Cron trigger for watch lists (prompt 41): refresh followed playlists and
-  // channels. Needs a `scheduled` handler in packages/server/src/workers.ts.
-  // "triggers": { "crons": ["*/30 * * * *"] }
+  // Cron trigger. The `scheduled` handler in packages/server/src/workers.ts polls
+  // X mentions for the reply bot (packages/bots, X_BOT_* secrets; it does nothing
+  // without them). Every 2 minutes keeps replies quick within X's read limits.
+  // "triggers": { "crons": ["*/2 * * * *"] }
 }

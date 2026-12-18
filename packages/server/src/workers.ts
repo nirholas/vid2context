@@ -42,6 +42,19 @@ function appFor(env: WorkerEnv): ServerApp {
 }
 
 export default {
+  /**
+   * Cron trigger (wrangler.jsonc "triggers"): poll X mentions for the reply bot.
+   * Answers 404 inside when the X bot's secrets are not set, so it is harmless on.
+   */
+  async scheduled(_event: unknown, env: WorkerEnv, execCtx: { waitUntil(p: Promise<unknown>): void }): Promise<void> {
+    const secret = typeof env.X_BOT_POLL_SECRET === 'string' ? env.X_BOT_POLL_SECRET : '';
+    if (!secret) return;
+    const req = new Request('https://vid2context.com/api/v1/bots/x/poll', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${secret}` },
+    });
+    execCtx.waitUntil(Promise.resolve(appFor(env).fetch(req, env, execCtx as never)));
+  },
   async fetch(req: Request, env: WorkerEnv, execCtx: unknown): Promise<Response> {
     const url = new URL(req.url);
     if (isAppPath(url.pathname, appPaths) || isReadPath(url.pathname)) return appFor(env).fetch(req, env, execCtx as never);

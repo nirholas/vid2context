@@ -399,6 +399,20 @@ Telegram, Discord and Slack bots from `@vid2context/bots` (`POST /bots/telegram`
 | `BOTS_PUBLIC_BASE_URL` | `packages/bots` setup scripts | public HTTPS origin of the server; the scripts add `/api/v1/bots/...` |
 | `BOTS_ALLOWED_CHATS`, `BOTS_ALLOWED_GUILDS`, `BOTS_ALLOWED_TEAMS` | `@vid2context/bots` | optional comma-separated Telegram chat, Discord server and Slack team ids; unset serves everyone |
 | `BOTS_RATE_LIMIT_PER_HOUR` | `@vid2context/bots` | videos per hour per chat and per user, default `10`, held in memory per instance |
+| `X_BOT_CONSUMER_KEY`, `X_BOT_CONSUMER_SECRET`, `X_BOT_ACCESS_TOKEN`, `X_BOT_ACCESS_SECRET`, `X_BOT_USER_ID`, `X_BOT_POLL_SECRET` | `@vid2context/bots` | all six turn the X reply bot on (`POST /bots/x/poll`, called by the Worker cron or any scheduler with `Authorization: Bearer <X_BOT_POLL_SECRET>`). OAuth 1.0a keys of the bot's X account, with read and write access; the user id is the account's numeric id |
+| `X_BOT_READ_ORIGIN` | `@vid2context/bots` | origin of the readable links in replies, default the request's origin (`https://vid2context.com` from the Worker cron) |
+| `X_BOT_MODE` | `@vid2context/bots` | `captions` (default) or `auto`, which lets videos without captions (X's own) use speech-to-text; pair it with `VID2CONTEXT_READ_STT=1` so the link can serve them |
+| `X_BOT_DAILY_MAX`, `X_BOT_PER_POLL` | `@vid2context/bots` | replies per UTC day (default `200`) and mentions handled per poll (default `10`) |
+| `X_BOT_TAG_GROK` | `@vid2context/bots` | `1` ends each reply with a line asking @grok to read the link and sum up the video |
+
+## Readable links
+
+`GET /read?url=<video>` and `/read/<video URL>` (packages/server, for Grok and other assistants that open pages). Guide: `integrations/grok/README.md`.
+
+| Env var | Used by | Notes |
+|---|---|---|
+| `VID2CONTEXT_READ_STT` | `packages/server` | `1` honours `mode=auto` and `mode=stt` on `/read`; default captions only, so the route never spends speech-to-text |
+| `VID2CONTEXT_READ_PART_CHARS` | `packages/server` | characters of transcript per part, default `30000` (about 7.5k tokens), at least `2000` |
 
 ## Background jobs
 

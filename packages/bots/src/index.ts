@@ -12,3 +12,4 @@ export { buildReply, describeError, replyFromContext, type UserError, type Video
 export { botUrls, setupDiscord, setupTelegram, slackManifest } from './setup.ts';
 export { buildSummaryRequest, parseSummary, SUMMARY_SYSTEM_PROMPT, summarize } from './summary.ts';
 export { verifyDiscord, verifySlack, verifyTelegram } from './verify.ts';
+export { NO_VIDEO_TEXT, oauth1Header, pollX, replyText, videoCandidates, type XConfig, xConfig } from './x.ts';

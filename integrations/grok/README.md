@@ -90,6 +90,22 @@ Hosted mode applies to the whole API, so do all of these together:
    - Record Grok's callback URL in this file, so it can be added to the allow-list and the tests.
 6. Also try Grok Bot (Connect apps) and Grok Build (`grok mcp add`).
 
+### D. The X reply bot (optional)
+
+On X, people ask Grok about posts; Grok cannot watch the video in them. The bot (code: [packages/bots/src/x.ts](../../packages/bots/src/x.ts)) answers a mention under a post with a video, or with a video link, with a readable link Grok can open:
+
+> "Me at the zoo" (0:19): the full transcript with timestamps, ready for Grok or any AI:
+> https://vid2context.com/read?url=...
+
+It finds the video in the mention, in the post it replies to or quotes (links first, then that post's own video), checks that vid2context can read it, and replies. A mention with no video gets a one-line how-to. It polls `GET /2/users/:id/mentions` (X has no free push for mentions) and posts with `POST /2/tweets`, signed with OAuth 1.0a. The cursor and the daily count live in KV.
+
+1. **Account and keys.** Create the bot's X account (for example `@vid2context`). At developer.x.com, create a project and app, set its permissions to Read and write, and generate the consumer keys and the access token and secret for the bot account. X's API is paid per use or by tier: reading mentions and posting replies both cost money, so check current prices before turning it on. Keep `X_BOT_DAILY_MAX` low at first.
+2. **Secrets** on the Worker: `X_BOT_CONSUMER_KEY`, `X_BOT_CONSUMER_SECRET`, `X_BOT_ACCESS_TOKEN`, `X_BOT_ACCESS_SECRET`, `X_BOT_USER_ID` (the account's numeric id) and `X_BOT_POLL_SECRET` (`openssl rand -hex 32`), each with `npx wrangler secret put <NAME>`.
+3. **KV** (step B1) so the cursor survives; without it, each isolate starts again from "now".
+4. **Cron**: uncomment `"triggers": { "crons": ["*/2 * * * *"] }` in wrangler.jsonc and deploy. The Worker's `scheduled` handler calls `POST /api/v1/bots/x/poll`. Elsewhere, any scheduler can call it with `Authorization: Bearer <X_BOT_POLL_SECRET>`; it answers `{ checked, replied, skipped, errors }`.
+5. **First run** only records the newest mention, so old mentions are not answered. Then mention the bot under a YouTube link and check the reply. Record the real X responses into packages/bots/test (the test's X answers are written from X's documented shapes, not recordings).
+6. Options: `X_BOT_TAG_GROK=1` adds a line asking @grok to read the link (Grok then answers in the thread; check X's automation rules before turning it on). `X_BOT_MODE=auto` with `VID2CONTEXT_READ_STT=1` lets X's own videos, which rarely have captions, be transcribed.
+
 ### C. Decisions only the owner can make
 
 - **Who pays for speech-to-text and video watching.** Defaults: `/read` is captions only; connector users get the free plan's 60 speech-to-text minutes a day through the instance's own speech-to-text providers. Options: keep that, lower it in `VID2CONTEXT_PLANS`, set `VID2CONTEXT_READ_STT=1` to let `/read` transcribe too, or add a paid plan (`setAccountPlan` in packages/accounts sets a plan per account; there is no billing yet).
@@ -105,3 +121,5 @@ integrations/grok/
   skills/vid2context/SKILL.md  the Grok skill
   test/grok.test.ts            keeps the skill, the instructions and the server in step
 ```
+
+Related code: [packages/server/src/routes/read.ts](../../packages/server/src/routes/read.ts) (`/read`, `/grok`), [packages/mcp-http](../../packages/mcp-http) and [packages/accounts/src/mcp.ts](../../packages/accounts/src/mcp.ts) (connector sign-in and quotas), [packages/bots/src/x.ts](../../packages/bots/src/x.ts) (X reply bot).

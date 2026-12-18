@@ -6,12 +6,13 @@
  *   POST /bots/discord          Discord interactions (Ed25519 signature)
  *   POST /bots/slack/events     Slack Events API   (v0 signing secret)
  *   POST /bots/slack/commands   Slack slash command (v0 signing secret)
+ *   POST /bots/x/poll           X reply bot: read new mentions and reply (Bearer X_BOT_POLL_SECRET; cron)
  *
  * Each request is verified on its raw body before anything is parsed, and
  * gets 401 with no detail when verification fails. A platform whose secrets
  * are not set answers 404, so an unconfigured bot is simply not there.
  */
-import type { ChainOptions, Ctx, Registry, Storage } from '@vid2context/core';
+import { type ChainOptions, type Ctx, hasKv, type KvStore, MemoryKv, type Registry, type Storage } from '@vid2context/core';
 import { Hono } from 'hono';
 import { Background, backgroundCtx, type WaitUntil } from './background.ts';
 import { allowed, discordConfig, limits, slackConfig, telegramConfig } from './config.ts';
@@ -33,7 +34,8 @@ import { RateLimiter, SeenIds } from './ratelimit.ts';
 import { buildReply, describeError, type VideoReply } from './reply.ts';
 import { postMessage, respond, SLACK_HELP, SlackApiError, type SlackEnvelope, uploadText, wantedEvent } from './slack.ts';
 import { planTelegram, replyTarget, sendDocument, sendMessage, TELEGRAM_HELP, type TgUpdate, webhookReply } from './telegram.ts';
-import { verifyDiscord, verifySlack, verifyTelegram } from './verify.ts';
+import { timingSafeEqual, verifyDiscord, verifySlack, verifyTelegram } from './verify.ts';
+import { pollX, xConfig } from './x.ts';
 
 export interface BotsDeps {
   registry: Registry;
@@ -77,6 +79,31 @@ export function botsRoutes(deps: BotsDeps): BotsApp {
       return undefined;
     }
   };
+
+  // ---------------------------------------------------------------- X (polled)
+
+  let xKv: KvStore | undefined;
+  app.post('/bots/x/poll', async (c) => {
+    const ctx = deps.makeCtx(c.req.raw);
+    const cfg = xConfig(ctx.env);
+    if (!cfg) return c.notFound();
+    const presented = /^Bearer\s+(\S+)$/i.exec(c.req.header('authorization') ?? '')?.[1] ?? '';
+    if (!timingSafeEqual(presented, cfg.pollSecret)) return c.body(null, 401);
+    const storage = deps.storage ? await deps.storage(ctx) : null;
+    let kv: KvStore;
+    if (hasKv(storage)) kv = storage;
+    else {
+      if (!xKv)
+        ctx.log.warn(
+          'bots: the X bot keeps its mention cursor in memory; configure storage with KV so restarts do not re-read mentions',
+        );
+      xKv ??= new MemoryKv();
+      kv = xKv;
+    }
+    const result = await pollX(ctx, cfg, { registry: deps.registry, kv, origin: new URL(c.req.url).origin, now });
+    if (result.errors.length) ctx.log.warn('bots: X poll errors', { errors: result.errors.slice(0, 5) });
+    return c.json(result);
+  });
 
   // ---------------------------------------------------------------- Telegram
 
