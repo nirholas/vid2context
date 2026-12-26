@@ -10,7 +10,7 @@
     "./mcp": "./src/mcp.ts"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "@vid2context/core": "*",
     "@vid2context/jobs": "*",
     "hono": "^5.0.0",

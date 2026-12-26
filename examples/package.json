@@ -7,7 +7,7 @@
   "type": "module",
   "dependencies": {
     "@langchain/core": "^1.5.5",
-    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "@vid2context/ask": "*",
     "@vid2context/core": "*",
     "@vid2context/langchain": "*",
