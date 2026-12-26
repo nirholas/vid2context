@@ -22,7 +22,7 @@
     "@fontsource/jetbrains-mono": "^5.3.1",
     "@vid2context/core": "*",
     "@vid2context/registry": "*",
-    "lucide-react": "^1.92.0",
+    "lucide-react": "^1.95.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-markdown": "^10.1.0",
