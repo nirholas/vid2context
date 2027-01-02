@@ -18,6 +18,6 @@
   "devDependencies": {
     "@vid2context/provider-llm-openai-compatible": "*",
     "@vid2context/provider-youtube": "*",
-    "eventsource-parser": "^4.1.3"
+    "eventsource-parser": "^4.1.4"
   }
 }
